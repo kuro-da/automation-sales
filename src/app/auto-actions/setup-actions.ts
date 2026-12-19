@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 /**
  * 初期設定（/setup）の server actions。
  * すべての action の先頭で assertSetupAllowed()（localhost のみ・SETUP_LOCKED≠1）を確認する。
@@ -82,6 +84,7 @@ function saveMessage(changed: string[], restart: string[]): string {
 
 /** セクションの保存（intent=test なら保存後にテストも実行） */
 export async function saveSetupSectionAction(_prev: ActionState | null, f: FormData): Promise<ActionState> {
+  await requireUser();
   try {
     await assertSetupAllowed();
     const section = str(f, "section") as SectionId;
@@ -102,6 +105,7 @@ export async function saveSetupSectionAction(_prev: ActionState | null, f: FormD
 
 /** 保存せずにテストだけ（保存済みの設定で） */
 export async function testSetupSectionAction(_prev: ActionState | null, f: FormData): Promise<ActionState> {
+  await requireUser();
   try {
     await assertSetupAllowed();
     const section = str(f, "section") as SectionId | "mailboxes" | "public";
@@ -284,6 +288,7 @@ async function testLine(): Promise<TestResult> {
 /* ------------------------------ 送信ボックス（MAIL_ACCOUNTS） ------------------------------ */
 
 export async function saveMailboxesAction(_prev: ActionState | null, f: FormData): Promise<ActionState> {
+  await requireUser();
   try {
     await assertSetupAllowed();
     const get = currentValues();
@@ -369,6 +374,7 @@ export async function saveMailboxesAction(_prev: ActionState | null, f: FormData
 /* ------------------------------ 本番開始 ------------------------------ */
 
 export async function goLiveAction(_prev: ActionState | null, f: FormData): Promise<ActionState> {
+  await requireUser();
   try {
     await assertSetupAllowed();
     const s = getSettings();

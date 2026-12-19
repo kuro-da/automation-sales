@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -56,6 +58,7 @@ export async function previewImportAction(input: {
   mapping: string[];
   skipNoContact: boolean;
 }): Promise<PreviewResult> {
+  await requireUser();
   try {
     const a = analyzeImport(input.stageId, {
       businessId: input.businessId,
@@ -100,6 +103,7 @@ export async function commitImportAction(input: {
   skipNoContact: boolean;
   autoStart: boolean;
 }): Promise<{ ok: false; error: string }> {
+  await requireUser();
   let jobId = "";
   try {
     const job = commitImport(input.stageId, {
@@ -127,6 +131,7 @@ export async function commitImportAction(input: {
 
 /** 「この取り込みを取り消す」 */
 export async function undoImportAction(form: FormData) {
+  await requireUser();
   const id = String(form.get("jobId") ?? "");
   const back = String(form.get("back") ?? "") === "job" ? `/leads/import/jobs/${id}` : "/leads/import";
   let msg: string;

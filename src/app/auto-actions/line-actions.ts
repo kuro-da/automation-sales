@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getLead } from "@/lib/crm";
@@ -14,12 +16,14 @@ function back(msg: string, ok = true, extra = ""): never {
 
 /** チャネルアクセストークンの接続テスト（Bot 情報の取得のみ・送信なし） */
 export async function checkLineTokenAction() {
+  await requireUser();
   const r = await checkLineToken();
   back(r.message, r.ok);
 }
 
 /** リードの連携コードを発行（既にあれば同じコード） */
 export async function issueLinkCodeAction(form: FormData) {
+  await requireUser();
   const leadId = str(form, "leadId");
   const lead = leadId ? getLead(leadId) : null;
   if (!lead) back("リードを選んでください", false);
@@ -35,6 +39,7 @@ export async function issueLinkCodeAction(form: FormData) {
 
 /** 友だち追加済み・未連携の人を手動でリードに結び付ける */
 export async function linkPendingAction(form: FormData) {
+  await requireUser();
   const userId = str(form, "userId");
   const leadId = str(form, "leadId");
   if (!isLineUserId(userId)) back("LINE userId が不正です", false);
@@ -46,6 +51,7 @@ export async function linkPendingAction(form: FormData) {
 
 /** 未処理の Webhook イベントを今すぐ処理 */
 export async function processLineEventsAction() {
+  await requireUser();
   const r = await processLineEvents({ limit: 100 });
   revalidatePath(PATH);
   back(r.processed ? `イベント ${r.processed}件を処理しました` : "未処理のイベントはありません");

@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { onAppointmentStatusChanged } from "@/lib/auto/reminders";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -18,12 +20,14 @@ function go(path: string, msg: string): never {
 
 /** 「受信を処理」: IMAP 取り込み＋未処理の分類・対応。実行ログを残す。 */
 export async function processInboxAction() {
+  await requireUser();
   const res = await recordRun("inbox", "", () => processInbox({ limit: 50 }));
   go("/inbox", res.summary);
 }
 
 /** LINE・電話・メールで受けた返信を貼り付けて登録し、その場で分類・対応する。 */
 export async function addManualInboundAction(form: FormData) {
+  await requireUser();
   const body = str(form, "body");
   if (!body) go("/inbox", "本文を入力してください");
   const leadId = str(form, "leadId") || null;
@@ -42,6 +46,7 @@ export async function addManualInboundAction(form: FormData) {
 
 /** 未特定の受信をリードに紐付けて再処理。 */
 export async function linkInboundAction(form: FormData) {
+  await requireUser();
   const id = str(form, "id");
   const leadId = str(form, "leadId");
   if (!id || !leadId) go("/inbox", "リードを選んでください");
@@ -52,6 +57,7 @@ export async function linkInboundAction(form: FormData) {
 
 /** アポの結果（実施・不在・キャンセル）を更新。 */
 export async function appointmentStatusAction(form: FormData) {
+  await requireUser();
   const status = str(form, "status") as AppointmentStatus;
   if (!["scheduled", "done", "no_show", "canceled"].includes(status)) return;
   setAppointmentStatus(str(form, "id"), status);
@@ -61,6 +67,7 @@ export async function appointmentStatusAction(form: FormData) {
 
 /** 手動のアポ登録（電話・対面・紹介など）。 */
 export async function manualAppointmentAction(form: FormData) {
+  await requireUser();
   const leadId = str(form, "leadId");
   if (!leadId) go("/appointments", "リードを選んでください");
   const source = (["manual", "call", "line", "form", "email_reply"].includes(str(form, "source")) ? str(form, "source") : "manual") as
@@ -75,6 +82,7 @@ export async function manualAppointmentAction(form: FormData) {
 
 /** 架電結果を記録し、その架電タスクを実施済みにする（一覧画面のフォーム用）。後続の自動化は calls.recordCallOutcome。 */
 export async function logCallAction(form: FormData) {
+  await requireUser();
   const r = recordCallOutcome({
     outboxId: str(form, "outboxId"),
     outcome: str(form, "outcome"),
@@ -88,6 +96,7 @@ export async function logCallAction(form: FormData) {
 
 /** セッション画面から結果を記録（画面遷移しない）。二重送信は duplicate で返る。 */
 export async function sessionLogCallAction(input: { outboxId: string; outcome: string; note?: string; scheduledAt?: string | null }): Promise<CallOutcomeResult> {
+  await requireUser();
   const r = recordCallOutcome({
     outboxId: String(input?.outboxId ?? ""),
     outcome: String(input?.outcome ?? ""),
@@ -99,12 +108,14 @@ export async function sessionLogCallAction(input: { outboxId: string; outcome: s
 
 /** 最新の優先キュー（再架電の時刻が来た物も拾う）。 */
 export async function sessionQueueAction(businessId?: string): Promise<SessionLead[]> {
+  await requireUser();
   const biz = businessId && getBusiness(businessId) ? businessId : undefined;
   return sessionQueue({ businessId: biz, limit: 40 });
 }
 
 /** AIトークスクリプト（リードごとに1回だけ生成・以後はキャッシュ）。 */
 export async function callScriptAction(leadId: string): Promise<{ script: CachedScript | null; error?: string }> {
+  await requireUser();
   if (!getLead(String(leadId ?? ""))) return { script: null, error: "リードが見つかりません" };
   return ensureCallScript(String(leadId));
 }

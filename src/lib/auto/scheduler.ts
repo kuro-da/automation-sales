@@ -21,6 +21,13 @@ export function startScheduler() {
       console.error("[autopilot] 定時チェックに失敗:", e instanceof Error ? e.message : e);
     }
     try {
+      // 毎日のDBバックアップ（BACKUP_HOUR 時以降に1日1回、ローテーションあり）
+      const { maybeDailyBackup } = await import("../backup");
+      await maybeDailyBackup(new Date());
+    } catch (e) {
+      console.error("[backup] 失敗:", e instanceof Error ? e.message : e);
+    }
+    try {
       const r = await sendDueReminders(new Date());
       if (r.sent || r.dry || r.failed || r.resultDue || r.noShowDrafts) console.log(`[autopilot] ${r.summary}`);
     } catch (e) {

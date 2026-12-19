@@ -287,42 +287,62 @@ const DAY = 86_400_000;
 export function runTick(asOf: Date = new Date()): { created: number; leads: number } {
   const d = db();
   const active = (d.prepare("SELECT * FROM leads WHERE stage IN ('A','B','C') AND unsubscribed=0").all() as Row[]).map(toLead);
+  // 性能: 対象リードの既存ステップは1回のクエリでまとめて読み、INSERT は使い回しの文で1つのトランザクションにまとめる
+  // （リードごとの SELECT と1件ずつのコミットで、2万件に1分以上かかっていた）。1回の tick で1リード1件までなので、先読みしても結果は同じ。
+  const existingByLead = new Map<string, Set<string>>();
+  const existingRows = d
+    .prepare("SELECT o.lead_id, o.step_key FROM outbox o JOIN leads l ON l.id = o.lead_id WHERE l.stage IN ('A','B','C') AND l.unsubscribed=0")
+    .all() as Row[];
+  for (const r of existingRows) {
+    const id = s(r.lead_id);
+    let set = existingByLead.get(id);
+    if (!set) existingByLead.set(id, (set = new Set()));
+    set.add(s(r.step_key));
+  }
+  const insertOutbox = d.prepare(
+    `INSERT INTO outbox (id, lead_id, step_key, stage, channel, offer_business_id, subject, body, status, due_at, created_at)
+     VALUES (?,?,?,?,?,?,?,?, ?, ?, ?)`,
+  );
+  const insertActivity = d.prepare("INSERT INTO activities (id, lead_id, text, created_at) VALUES (?,?,?,?)");
+  const ownTx = !d.isTransaction; // 呼び出し側が既にトランザクション中ならそのまま乗る
+  if (ownTx) d.exec("BEGIN");
   let created = 0;
-  for (const lead of active) {
-    const biz = getBusiness(lead.businessId);
-    if (!biz || lead.stage === "done") continue;
-    const steps = stepsFor(lead.stage);
-    const existing = new Set(
-      (d.prepare("SELECT step_key FROM outbox WHERE lead_id=?").all(lead.id) as Row[]).map((r) => s(r.step_key)),
-    );
-    const base = new Date(lead.stageEnteredAt).getTime();
-    const next = steps.find((st) => !existing.has(st.key) && base + st.dayOffset * DAY <= asOf.getTime());
-    if (!next) continue;
+  try {
+    for (const lead of active) {
+      const biz = getBusiness(lead.businessId);
+      if (!biz || lead.stage === "done") continue;
+      const steps = stepsFor(lead.stage);
+      const existing = existingByLead.get(lead.id);
+      const base = new Date(lead.stageEnteredAt).getTime();
+      const next = steps.find((st) => !existing?.has(st.key) && base + st.dayOffset * DAY <= asOf.getTime());
+      if (!next) continue;
 
-    const channel: Channel = next.channel === "call" ? "call" : pickChannel(biz.primaryChannel, lead);
-    // フォームは初回ご案内の1回だけ（同じ会社のフォームへ繰り返し送らない）。それ以外の配信ステップは飛ばし、架電につなぐ。
-    const unreachable = channel === "form" && next.purpose !== "first_contact";
-    // Stage C は他事業のフック商材をローテーション（C1,C2,C3 で別商材）
-    let offer = undefined;
-    if (next.stage === "C") {
-      const targets = crossSellTargets(biz.id);
-      const idx = steps.findIndex((x) => x.key === next.key);
-      offer = targets[(idx + hash(lead.id)) % targets.length];
+      const channel: Channel = next.channel === "call" ? "call" : pickChannel(biz.primaryChannel, lead);
+      // フォームは初回ご案内の1回だけ（同じ会社のフォームへ繰り返し送らない）。それ以外の配信ステップは飛ばし、架電につなぐ。
+      const unreachable = channel === "form" && next.purpose !== "first_contact";
+      // Stage C は他事業のフック商材をローテーション（C1,C2,C3 で別商材）
+      let offer = undefined;
+      if (next.stage === "C") {
+        const targets = crossSellTargets(biz.id);
+        const idx = steps.findIndex((x) => x.key === next.key);
+        offer = targets[(idx + hash(lead.id)) % targets.length];
+      }
+      const bookingLink = next.stage !== "C" ? bookingUrl(lead.id, asOf) : undefined;
+      const invite = biz.primaryChannel === "line" && (channel === "email" || channel === "form") && next.stage !== "C" ? lineInviteText(lead.id) : "";
+      const draft = buildDraft({ business: biz, offer, company: lead.company, contactName: lead.contactName, step: next, channel, bookingLink, invite });
+      const dueAt = new Date(base + next.dayOffset * DAY).toISOString();
+      insertOutbox.run(randomUUID(), lead.id, next.key, next.stage, channel, offer?.id ?? null, draft.subject, draft.body, unreachable ? "skipped" : "draft", dueAt, asOf.toISOString());
+      insertActivity.run(
+        randomUUID(),
+        lead.id,
+        unreachable ? `${next.key}「${next.label}」はメール未取得のためスキップ（フォーム送信は初回のみ）` : `${next.key}「${next.label}」のドラフトを生成`,
+        asOf.toISOString(),
+      );
+      created++;
     }
-    const bookingLink = next.stage !== "C" ? bookingUrl(lead.id, asOf) : undefined;
-    const invite = biz.primaryChannel === "line" && (channel === "email" || channel === "form") && next.stage !== "C" ? lineInviteText(lead.id) : "";
-    const draft = buildDraft({ business: biz, offer, company: lead.company, contactName: lead.contactName, step: next, channel, bookingLink, invite });
-    const dueAt = new Date(base + next.dayOffset * DAY).toISOString();
-    d.prepare(
-      `INSERT INTO outbox (id, lead_id, step_key, stage, channel, offer_business_id, subject, body, status, due_at, created_at)
-       VALUES (?,?,?,?,?,?,?,?, ?, ?, ?)`,
-    ).run(randomUUID(), lead.id, next.key, next.stage, channel, offer?.id ?? null, draft.subject, draft.body, unreachable ? "skipped" : "draft", dueAt, asOf.toISOString());
-    logActivity(
-      lead.id,
-      unreachable ? `${next.key}「${next.label}」はメール未取得のためスキップ（フォーム送信は初回のみ）` : `${next.key}「${next.label}」のドラフトを生成`,
-      asOf.toISOString(),
-    );
-    created++;
+  } finally {
+    // 途中で例外が出ても、それまでに作った分は残す（1件ずつコミットしていた従来と同じ）。例外はそのまま呼び出し側へ。
+    if (ownTx && d.isTransaction) d.exec("COMMIT");
   }
   return { created, leads: active.length };
 }

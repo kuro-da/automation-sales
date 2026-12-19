@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getMailAccounts, resetBoxFailures, setBoxEnabled } from "@/lib/auto/mailboxes";
@@ -20,6 +22,7 @@ function boxLabel(id: string) {
 
 /** 送信ボックスの停止・再開（手動） */
 export async function toggleMailboxAction(form: FormData) {
+  await requireUser();
   const id = str(form, "id");
   const label = boxLabel(id);
   const enable = str(form, "enable") === "1";
@@ -30,6 +33,7 @@ export async function toggleMailboxAction(form: FormData) {
 
 /** 失敗多発による本日の自動停止を解除（それまでの失敗を数えない） */
 export async function resumeMailboxAction(form: FormData) {
+  await requireUser();
   const id = str(form, "id");
   const label = boxLabel(id);
   resetBoxFailures(id);
@@ -39,6 +43,7 @@ export async function resumeMailboxAction(form: FormData) {
 
 /** SMTP 接続テスト（メールは送らない）。id 省略で全ボックス */
 export async function verifyMailboxAction(form: FormData) {
+  await requireUser();
   const id = str(form, "id") || undefined;
   const r = await verifySmtp(id);
   back(r.message, r.ok);

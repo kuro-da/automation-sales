@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
@@ -41,6 +43,7 @@ import { markPersonalized } from "@/lib/auto/wr-checks";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "");
 
 export async function addLeadAction(form: FormData) {
+  await requireUser();
   const company = str(form, "company").trim();
   if (!company) return;
   const lead = createLead({
@@ -59,22 +62,26 @@ export async function addLeadAction(form: FormData) {
 }
 
 export async function setStatusAction(form: FormData) {
+  await requireUser();
   const id = str(form, "leadId");
   setStatus(id, str(form, "status") as LeadStatus, { lostReason: str(form, "lostReason") });
   revalidatePath("/", "layout");
 }
 
 export async function saveNotesAction(form: FormData) {
+  await requireUser();
   updateNotes(str(form, "leadId"), str(form, "notes"));
   revalidatePath(`/leads/${str(form, "leadId")}`);
 }
 
 export async function outboxStatusAction(form: FormData) {
+  await requireUser();
   setOutboxStatus(str(form, "id"), str(form, "status") as OutboxStatus);
   revalidatePath("/", "layout");
 }
 
 export async function saveOutboxAction(form: FormData) {
+  await requireUser();
   updateOutboxText(str(form, "id"), str(form, "subject"), str(form, "body"));
   markPersonalized(str(form, "id"), "template", "人が編集（ライターは上書きしない）");
   revalidatePath("/", "layout");
@@ -82,6 +89,7 @@ export async function saveOutboxAction(form: FormData) {
 
 /** 日数を進めて自動配信エンジンを実行（0なら現在時刻）。1回で各リード最大1件を生成。 */
 export async function runTickAction(form: FormData) {
+  await requireUser();
   const days = Math.max(0, Math.min(120, Number(str(form, "days")) || 0));
   const times = days > 0 ? 6 : 1; // 滞留ステップを順に拾う
   for (let i = 0; i < times; i++) runTick(new Date(Date.now() + days * 86_400_000));
@@ -89,6 +97,7 @@ export async function runTickAction(form: FormData) {
 }
 
 export async function seedDemoAction() {
+  await requireUser();
   if (listLeads().length === 0) seedDemo();
   importTokotonLeads(tokoton);
   revalidatePath("/", "layout");
@@ -96,6 +105,7 @@ export async function seedDemoAction() {
 
 /** 既存ドラフトをAIで自然な文面に清書する。キー未設定・失敗時は何も変えない。 */
 export async function aiRewriteAction(form: FormData) {
+  await requireUser();
   const id = str(form, "id");
   const item = getOutboxItem(id);
   if (!item || !hasApiKey()) return;
@@ -135,6 +145,7 @@ function back(form: FormData, msg: string): never {
 
 /** 承認済みのメールを自社SMTPから送る。承認・宛先・配信停止・1日の上限を必ず確認する。 */
 export async function sendEmailAction(form: FormData) {
+  await requireUser();
   const item = getOutboxItem(str(form, "id"));
   if (!item || item.channel !== "email") back(form, "メールのアイテムが見つかりません");
   const lead = getLead(item!.leadId);
@@ -153,17 +164,20 @@ export async function sendEmailAction(form: FormData) {
 }
 
 export async function unsubscribeAction(form: FormData) {
+  await requireUser();
   setUnsubscribed(str(form, "leadId"), str(form, "value") === "1");
   revalidatePath("/", "layout");
 }
 
 export async function verifySmtpAction() {
+  await requireUser();
   const r = await verifySmtp();
   redirect(`/integrations?msg=${encodeURIComponent(r.message)}&ok=${r.ok ? 1 : 0}`);
 }
 
 /** 既存「とことん871 AI営業オフィス」の候補を精肉ワールドへ取り込む（同名は重複しない）。 */
 export async function importTokotonAction() {
+  await requireUser();
   const n = importTokotonLeads(tokoton);
   runTick();
   revalidatePath("/", "layout");
@@ -173,6 +187,7 @@ export async function importTokotonAction() {
 
 /** 「自動AP開始」: 期日が来たステップのドラフトを今すぐ生成し、そのワールドへ戻る。 */
 export async function autoRunAction(form: FormData) {
+  await requireUser();
   const r = runTick();
   revalidatePath("/", "layout");
   const id = str(form, "businessId");
@@ -190,6 +205,7 @@ function charBack(form: FormData, msg: string): never {
 }
 
 export async function saveCharacterAction(form: FormData) {
+  await requireUser();
   const businessId = str(form, "businessId");
   const name = str(form, "name").trim();
   if (!getBusiness(businessId)) charBack(form, "ワールドが見つかりません");
@@ -228,6 +244,7 @@ export async function saveCharacterAction(form: FormData) {
 }
 
 export async function deleteCharacterAction(form: FormData) {
+  await requireUser();
   removeCharacter(str(form, "id"));
   revalidatePath("/", "layout");
   charBack(form, "キャラクターの登録を解除しました（既存のAI社員に戻ります）");
@@ -238,6 +255,7 @@ export async function deleteCharacterAction(form: FormData) {
 const MAX_ART = 5 * 1024 * 1024;
 
 export async function saveWorldArtAction(form: FormData) {
+  await requireUser();
   const id = str(form, "businessId");
   const back = (msg: string): never => redirect(`/b/${id}/settings?msg=${encodeURIComponent(msg)}`);
   if (!getBusiness(id)) back("ワールドが見つかりません");
@@ -252,6 +270,7 @@ export async function saveWorldArtAction(form: FormData) {
 }
 
 export async function clearWorldArtAction(form: FormData) {
+  await requireUser();
   const id = str(form, "businessId");
   clearWorldArt(id);
   revalidatePath("/", "layout");
@@ -310,6 +329,7 @@ function reportImport(done: string[], skipped: string[]): never {
  * （名前・必殺技などは既存の登録内容、なければ標準のまま）。
  */
 export async function bulkImportArtAction(form: FormData) {
+  await requireUser();
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   const done: string[] = [];
   const skipped: string[] = [];
@@ -323,6 +343,7 @@ export async function bulkImportArtAction(form: FormData) {
 
 /** プロジェクト内の assets/import フォルダ（取り込み用に変換済みのコピー）から一括取り込み。 */
 export async function importFromFolderAction() {
+  await requireUser();
   const dir = join(process.cwd(), "assets", "import");
   const done: string[] = [];
   const skipped: string[] = [];
@@ -341,6 +362,7 @@ export async function importFromFolderAction() {
 /* ---------------------- ワールド名の変更 ---------------------- */
 
 export async function saveWorldNameAction(form: FormData) {
+  await requireUser();
   const id = str(form, "businessId");
   if (getBusiness(id)) saveWorldOverride(id, str(form, "title").trim().slice(0, 40), str(form, "name").trim().slice(0, 60));
   revalidatePath("/", "layout");
@@ -348,6 +370,7 @@ export async function saveWorldNameAction(form: FormData) {
 }
 
 export async function clearWorldNameAction(form: FormData) {
+  await requireUser();
   const id = str(form, "businessId");
   clearWorldOverride(id);
   revalidatePath("/", "layout");

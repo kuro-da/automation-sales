@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getLead } from "@/lib/crm";
@@ -48,6 +50,7 @@ function back(msg: string, ok = true, extra = ""): never {
 }
 
 export async function saveBookingRulesAction(form: FormData) {
+  await requireUser();
   const businessId = str(form, "businessId");
   if (!businessId) back("事業が指定されていません", false);
   const cur = getRules(businessId);
@@ -71,6 +74,7 @@ export async function saveBookingRulesAction(form: FormData) {
 }
 
 export async function makeTestLinkAction(form: FormData) {
+  await requireUser();
   const leadId = str(form, "leadId");
   const lead = leadId ? getLead(leadId) : null;
   if (!lead) back("リードを選んでください", false);

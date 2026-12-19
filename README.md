@@ -80,3 +80,20 @@ src/
 - 営業シーンを増やす: `src/lib/scenarios.ts` に追記
 - 評価軸・講評の観点を変える: `src/lib/prompts.ts` の `EVALUATION_*`
 - コーチの口調・方針: `src/lib/prompts.ts` の `CONSULT_SYSTEM`
+
+## デモ環境
+
+本番のDB（`data/portal.db`）には触れずに、ダッシュボード類（`/autopilot`・`/analytics`・`/appointments`・`/calls`・`/inbox`・`/forms`・`/autopilot/experiments`・`/reports/weekly`・各ワールド `/b/[id]`）を「それらしいデータが入った状態」で見るための環境です。
+
+```bash
+npm run demo              # デモDBが無ければ作ってから http://localhost:4323/autopilot で起動
+npm run demo -- --reseed  # デモDBを「今日まで」の30日分で作り直してから起動
+npm run demo:seed         # デモDB（data/demo/demo.db）の作り直しだけ
+npm run test:demo         # シーダーの試験（使い捨てDB）
+```
+
+- **データはすべて架空**です。会社名は部品を組み合わせた架空の名前、メール・URLは `*.example.jp`、電話は `0XX-0000-XXXX`。リード（1事業150〜300件）・送信・返信と意図判定・架電・アポ（予約ページ／メール返信／架電／LINE）・すっぽかし・フォーム送信結果・A/Bテスト・エージェント実行ログ・リマインド・週次レポート履歴を、アプリ自身の処理（`runTick`・ライター・レビュアー・受付AI・予約・架電結果処理など）で約30日分シミュレーションして作ります（乱数は seed 固定）。
+- **何も送信しません。** `MAIL_MODE` / `FORM_MODE` / `LINE_MODE=dry`、APIキー・SMTP・IMAP・LINE の鍵は空、`AUTOPILOT_DISABLED=1`（定時サイクル停止）、`REMINDERS_ENABLED=0`、`SETUP_LOCKED=1`（設定画面から `.env.local` を書き換えない）で起動します。
+- ポートは **4323**（通常の開発サーバー :4322 と同時に動かせます）。Next.js 16 は同じフォルダで `next dev` を2つ動かせないため、`src`・`public`・設定ファイルを `%LOCALAPPDATA%\automation-sales-demo` にコピーし（`node_modules` はリンクで共有）、そこで `next dev --webpack` を動かします。本番の `.env.local`・`.next`・`tsconfig.json` には書き込みません。コードの変更は再起動で反映されます。
+- ログイン画面が出たら **demo / demo-password-4323**（デモDBにだけ作られるユーザー）。
+- 生成物は `data/demo/`（コミット対象外）。消せば次の `npm run demo` で作り直されます。

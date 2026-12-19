@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getBusiness } from "@/lib/businesses";
@@ -25,6 +27,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** 実験を作る（プリセット or 自由入力） */
 export async function createExperimentAction(form: FormData) {
+  await requireUser();
   const businessId = str(form, "businessId");
   const biz = getBusiness(businessId);
   if (!biz || biz.draft) back("事業を選んでください", false);
@@ -57,6 +60,7 @@ export async function createExperimentAction(form: FormData) {
 }
 
 export async function stopExperimentAction(form: FormData) {
+  await requireUser();
   const id = str(form, "id");
   const exp = getExperiment(id);
   if (!exp) back("実験が見つかりません", false);
@@ -67,6 +71,7 @@ export async function stopExperimentAction(form: FormData) {
 
 /** 手動で勝者を確定（指定が無ければ現在の最有力案） */
 export async function concludeExperimentAction(form: FormData) {
+  await requireUser();
   const id = str(form, "id");
   const exp = getExperiment(id);
   if (!exp) back("実験が見つかりません", false);
@@ -84,6 +89,7 @@ export async function concludeExperimentAction(form: FormData) {
 
 /** 自動判定を今すぐ実行 */
 export async function autoConcludeAction(form: FormData) {
+  await requireUser();
   const businessId = str(form, "businessId") || undefined;
   clearExperimentCache();
   const r = autoConcludeExperiments(businessId);

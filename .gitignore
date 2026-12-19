@@ -10,11 +10,13 @@ npm-debug.log*
 .env.local
 .env*.local
 
-# local database
-data/*.db
-data/*.db-journal
-data/*.db-wal
-data/*.db-shm
+# local data: DB・バックアップ・認証鍵・フォーム画面写真・取り込み一時ファイル・デモDB（顧客情報と秘密を含むので絶対にコミットしない）
+data/
+logs/
+.env.local.bak
+*.db
+*.db-wal
+*.db-shm
 
 .DS_Store
 

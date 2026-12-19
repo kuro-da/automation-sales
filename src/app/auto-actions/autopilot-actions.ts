@@ -1,5 +1,7 @@
 "use server";
 
+import { requireUser } from "@/lib/auth";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { BUSINESSES } from "@/lib/businesses";
@@ -19,6 +21,7 @@ function back(path: string, msg: string, ok = true): never {
 
 /** 1サイクル実行（businessId 指定でその事業のみ、dryRun=1 で計画だけ）。実行中なら即座に戻る。 */
 export async function runCycleAction(form: FormData) {
+  await requireUser();
   const businessId = str(form, "businessId") || undefined;
   const dryRun = str(form, "dryRun") === "1";
   if (cycleStatus().running) back("/autopilot", "別のサイクルが実行中です。終わってから再度お試しください", false);
@@ -29,6 +32,7 @@ export async function runCycleAction(form: FormData) {
 }
 
 export async function saveAutopilotSettingsAction(form: FormData) {
+  await requireUser();
   const cur = getSettings();
   const targets: AutoSettings["targets"] = { ...cur.targets };
   for (const b of BUSINESSES) {

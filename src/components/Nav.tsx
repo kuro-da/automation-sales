@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { logoutAction, sessionPingAction } from "@/app/auto-actions/auth-actions";
 
 const COACH = ["/coach", "/roleplay", "/consult", "/script-review", "/history"];
 
@@ -40,6 +41,20 @@ const COACH_LINKS: [string, string][] = [
 
 export function Nav({ businesses }: { businesses: { id: string; short: string; name: string; hex: string }[] }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [me, setMe] = useState<{ username: string; role: string } | null>(null);
+  const lastPing = useRef(0);
+  // セッションの延長と失効の確認（ページ移動ごと・最短1分おき）。失効していたらログイン画面へ
+  useEffect(() => {
+    if (pathname === "/login" || Date.now() - lastPing.current < 60_000) return;
+    lastPing.current = Date.now();
+    sessionPingAction()
+      .then((u) => {
+        if (u) setMe(u);
+        else router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      })
+      .catch(() => {});
+  }, [pathname, router]);
   const inCoach = COACH.some((c) => pathname.startsWith(c));
 
   const item = (active: boolean) =>
@@ -78,6 +93,16 @@ export function Nav({ businesses }: { businesses: { id: string; short: string; n
           </div>
         )}
       </nav>
+
+      <div className="flex items-center gap-2 border-t border-white/10 px-5 py-3 text-xs">
+        <span className="min-w-0 flex-1 truncate text-slate-400">{me ? `${me.username}${me.role === "admin" ? "（管理者）" : ""}` : ""}</span>
+        {me?.role === "admin" && (
+          <Link href="/settings/users" className="whitespace-nowrap text-slate-400 hover:text-white">ユーザー管理</Link>
+        )}
+        <form action={logoutAction}>
+          <button type="submit" className="whitespace-nowrap rounded-md border border-white/15 px-2 py-1 text-slate-300 hover:bg-white/10 hover:text-white">ログアウト</button>
+        </form>
+      </div>
 
       <div className="hidden px-5 pb-6 pt-3 lg:block">
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">事業</div>
