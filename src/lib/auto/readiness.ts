@@ -7,6 +7,8 @@ import { getMailConfig, missingConfig } from "../mailer";
 import { listLeads } from "../crm";
 import { imapConfigured } from "./inbox";
 import { formConfig } from "./formsender";
+import { lineConfig } from "./line";
+import { BUSINESSES } from "../businesses";
 import { activeBusinessIds, getSettings } from "./store";
 
 export type CheckLevel = "ok" | "warn" | "todo";
@@ -36,26 +38,28 @@ export function readiness(): { checks: ReadinessCheck[]; ready: boolean; todo: n
       label: "AI（発掘・調査・文面・返信判定）",
       level: hasApiKey() ? "ok" : "todo",
       detail: hasApiKey() ? "APIキー設定済み" : ".env.local の ANTHROPIC_API_KEY を設定（未設定だと発掘・調査が動かず、文面はテンプレのまま）",
+      href: "/setup",
     },
     {
       key: "smtp",
       label: "メール送信（SMTP）",
       level: mailMissing.length ? "todo" : "ok",
       detail: mailMissing.length ? `未設定: ${mailMissing.join(", ")}` : `送信元 ${mail.from}`,
-      href: "/integrations",
+      href: "/setup",
     },
     {
       key: "footer",
       label: "特定電子メール法の表示（会社名・住所・連絡先）",
       level: footerPlaceholder ? "todo" : "ok",
       detail: footerPlaceholder ? "MAIL_FOOTER が見本のままです。実際の会社名・住所・電話に変更（未記載の営業メールは法令違反）" : footer,
+      href: "/setup",
     },
     {
       key: "imap",
       label: "返信の受信（IMAP）",
       level: imapConfigured() ? "ok" : "warn",
       detail: imapConfigured() ? "受信箱を自動で確認します" : "IMAP_HOST / IMAP_USER / IMAP_PASS を設定すると返信→アポ登録が自動化（未設定なら /inbox に貼り付け）",
-      href: "/inbox",
+      href: "/setup",
     },
     {
       key: "form",
@@ -66,8 +70,23 @@ export function readiness(): { checks: ReadinessCheck[]; ready: boolean; todo: n
         : form.missing.length
           ? `送信者情報が未設定: ${form.missing.join(", ")}`
           : `送信者情報OK・ブラウザ ${form.browser.channel}`,
-      href: "/forms",
+      href: "/setup",
     },
+    (() => {
+      const lineBiz = BUSINESSES.filter((b) => !b.draft && b.primaryChannel === "line" && active.includes(b.id));
+      const lc = lineConfig();
+      return {
+        key: "line",
+        label: "LINE公式アカウント",
+        level: (lineBiz.length === 0 || lc.configured ? "ok" : "warn") as CheckLevel,
+        detail: lineBiz.length === 0
+          ? "LINE主体の事業は対象外"
+          : lc.configured
+            ? `連携済み（LINE_MODE=${lc.mode}）`
+            : `${lineBiz.map((b) => b.short).join("・")} はLINE主体。未設定: ${lc.missing.join(", ")}（未連携の相手にはメール・フォームで接触）`,
+        href: "/autopilot/line",
+      };
+    })(),
     {
       key: "targets",
       label: "対象事業とエリア",

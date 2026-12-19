@@ -5,6 +5,8 @@ import { todayCallStats, todayStartJst } from "@/lib/auto/inbox";
 import { BizBadge, PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { logCallAction } from "../auto-actions/inbox-actions";
+import { queueSummary } from "@/lib/auto/calls";
+import { businessName } from "@/lib/auto/store";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +36,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const list = all ? tasks : due;
   const stats = todayCallStats();
   const appt = stats.byOutcome.appointment ?? 0;
+  const q = queueSummary();
 
   return (
     <div className="space-y-5">
@@ -42,6 +45,38 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
         desc="期日が来た架電タスクを、ランクの高い順に並べています。電話番号をタップして発信し、結果をワンクリックで記録してください。アポ獲得は自動でアポ管理に計上され、不在・再架電は次のコールが予約されます。"
       />
       <Flash msg={msg} />
+
+      <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-black text-slate-900">架電セッション</h2>
+            <p className="mt-1 text-xs text-slate-600">
+              優先度順に1社ずつ表示します。要点・台本を見て発信 → 数字キーで結果 → Enter で保存して次へ。資料送付・アポ確認のメールは自動で下書きされます。
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+              <span className="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">今掛ける <b className="text-emerald-700">{q.due}</b> 社</span>
+              <span className="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">約束・再架電 <b className="text-amber-700">{q.callbacks}</b></span>
+              <span className="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">つながりやすい時間帯 <b>{q.inWindow}</b></span>
+              {q.noPhone > 0 && <span className="rounded-full bg-white px-3 py-1 text-rose-700 ring-1 ring-rose-200">電話番号なし {q.noPhone}</span>}
+            </div>
+          </div>
+          <Link
+            href="/calls/session"
+            className={`rounded-xl px-6 py-3 text-base font-black text-white shadow ${q.due ? "bg-emerald-600 hover:bg-emerald-700" : "pointer-events-none bg-slate-300"}`}
+          >
+            ▶ 架電セッション開始
+          </Link>
+        </div>
+        {Object.keys(q.byBusiness).length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+            {Object.entries(q.byBusiness).map(([id, n]) => (
+              <Link key={id} href={`/calls/session?biz=${id}`} className="rounded-full bg-white px-3 py-1 font-semibold text-slate-700 ring-1 ring-slate-200 hover:ring-emerald-400">
+                {businessName(id)}だけ（{n}）
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="grid gap-3 sm:grid-cols-4">
         <Stat label="今日の架電" value={stats.total} />

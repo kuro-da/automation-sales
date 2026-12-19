@@ -24,7 +24,7 @@ const STAFF_AGENTS: Record<Staff["id"], { agents: AgentName[]; job: string }> = 
   planner: { agents: ["inbox"], job: "返信の仕分けと次の一手" },
   writer: { agents: ["writer"], job: "ドラフト生成・個別化" },
   manager: { agents: ["manager"], job: "目標からの逆算・日次計画" },
-  reviewer: { agents: ["reviewer", "sender", "form"], job: "送信前チェック・送信" },
+  reviewer: { agents: ["reviewer", "sender", "form", "line"], job: "送信前チェック・送信" },
 };
 
 const AGENT_LABEL: Record<AgentName, string> = {
@@ -32,6 +32,7 @@ const AGENT_LABEL: Record<AgentName, string> = {
   scout: "発掘",
   analyzer: "調査",
   form: "フォーム送信",
+  line: "LINE送信",
   writer: "文面",
   reviewer: "確認",
   sender: "送信",
@@ -202,6 +203,9 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
           ["/autopilot/booking", "予約ページの受付枠"],
           ["/autopilot/mailboxes", "送信元メールボックス"],
           ["/forms", "フォーム送信"],
+          ["/autopilot/line", "LINE連携"],
+          ["/calls/session", "架電セッション"],
+          ["/setup", "本番設定"],
           ["/calls", "架電リスト"],
           ["/inbox", "受信箱"],
           ["/appointments", "アポ一覧"],

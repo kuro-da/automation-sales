@@ -24,7 +24,7 @@ Node.js 22.5+ 必須（`node:sqlite` を使用するため。20系不可）。
 
 セットアップ: `.env.local` に `ANTHROPIC_API_KEY` を設定（`.env.example` 参照）。任意で `ANTHROPIC_MODEL`（既定 `claude-sonnet-5`）と `DATABASE_PATH`（既定 `./data/coach.db`、絶対パスのみ有効）。
 
-テスト: `npm test`（= test:e2e 通し試験・test:mail 送信ボックス・test:forms フォーム送信〔ローカル見本サイトに live〕・test:booking 予約。いずれも使い捨てDB・外部送信なし）。Windowsでメモリ逼迫時は Turbopack が 0xc0000142 で落ちるので `npx next dev --webpack -p 4322`。
+テスト: `npm test`（= test:e2e 通し試験・test:mail 送信ボックス・test:forms フォーム送信〔ローカル見本サイトに live〕・test:booking 予約・test:env 設定ファイル・test:line LINE・test:calls 架電。いずれも使い捨てDB・外部送信なし）。Windowsでメモリ逼迫時は Turbopack が 0xc0000142 で落ちるので `npx next dev --webpack -p 4322`。
 
 Note: `.claude/launch.json` はポート4322（autoPort）でdevサーバを起動する設定（別プロジェクト sfa-crm-app が3000番を使うため）。
 
@@ -60,7 +60,9 @@ Note: `.claude/launch.json` はポート4322（autoPort）でdevサーバを起�
 - 安全装置: 実メールは `MAIL_MODE=live` かつ設定の「自動送信」ON のときだけ。フォームは `FORM_MODE=live` も必要。調査前（meta.verified="no"）・配信停止・営業お断り・CAPTCHA は送らない。人が編集した下書きはAIが上書きしない。
 - `booking.ts` — 予約ページ `/book/[token]`（HMAC署名リンク・45日）。下書きに予約リンクを自動で入れ、相手が枠を選ぶと `createAppointment(source:"booking")`。受付枠は `/autopilot/booking`。
 - `mailboxes.ts` — 送信ボックス複数化（`SMTP_*`＝#1、`MAIL_ACCOUNTS` JSONで追加）、慣らし運転・担当固定・ドメイン間引き・失敗時自動停止・List-Unsubscribe。不達通知は `inbox.ts` が `recordBounce` してメールを無効化。管理は `/autopilot/mailboxes`。
-- `readiness.ts` — 本番稼働チェック（司令室上部）。
+- `readiness.ts` — 本番稼働チェック（司令室上部）。設定の入力は `/setup`（`src/lib/envfile.ts` が .env.local を安全に更新。localhost のみ・`SETUP_LOCKED=1` で封鎖）。
+- `line.ts` / `linesender.ts` — LINE公式アカウント。Webhook `/api/line/webhook`（署名検証）、友だち追加＋連携コードでリードに userId を紐付け、連携済みにだけ自動送信。LINE主体の事業でも未連携ならメール・フォームで接触し友だち追加を案内。管理 `/autopilot/line`。
+- `calls.ts` — 架電: 事前ブリーフ・AIトーク台本（キャッシュ）・優先キュー・結果の自動処理（資料送付→予約リンク付きメール下書き等）。セッション画面 `/calls/session`（数字キーで結果入力）。
 - 画面: `/autopilot`（司令室）, `/autopilot/settings`, `/appointments`, `/inbox`, `/calls`, `/forms`。server actions は `src/app/auto-actions/`。
 - 構造化出力は `output_config.format`（forced tool_choice は新モデルで400になるため使わない）。`hasApiKey()` は見本値 `sk-ant-xxxx` を未設定扱い。
 

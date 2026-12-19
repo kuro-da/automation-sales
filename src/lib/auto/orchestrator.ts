@@ -4,6 +4,8 @@
  * 全体: 期日ドラフト生成(runTick) → 個別化(writer) → 品質確認(reviewer) → 送信(sender) → 受信仕分け(inbox)
  * すべての工程は recordRun で agent_runs に残り、サイクル全体は agent "cycle" として記録される。
  */
+import { processLineEvents } from "./line";
+import { sendLine } from "./linesender";
 import { countSentToday, runTick } from "../crm";
 import { getMailConfig } from "../mailer";
 import { enrichLeads } from "./analyzer";
@@ -128,7 +130,12 @@ export async function runDailyCycle(opts: { businessId?: string; dryRun?: boolea
       if (opts.dryRun) return ok(plans.length, `計画のみ更新（${plans.length}事業）。発掘・配信は行っていません`);
 
       // 受信の仕分けを送信より先に行う（配信停止・お断りを、その日の送信より前に反映する）
-      await step("inbox", "", () => processInbox({ limit: 50 }));
+      await step("inbox", "", async () => {
+        // LINE の Webhook で取りこぼしたイベントを回収してから、メール受信を仕分ける
+        const l = await processLineEvents({ limit: 100 });
+        const m = await processInbox({ limit: 50 });
+        return { ok: m.ok, count: l.processed + m.count, summary: `${m.summary}${l.processed ? `・LINEイベント ${l.processed}件を処理` : ""}` };
+      });
 
       // 2) 全体: 期日ドラフト生成（数回回してリードごとの遅れを取り戻す）
       await step("writer", "", async () => {
@@ -161,6 +168,7 @@ export async function runDailyCycle(opts: { businessId?: string; dryRun?: boolea
       }
 
       // 3b) 問い合わせフォーム（メール未取得の会社への初回のみ）。autoSend・FORM_MODE・FORM_DAILY_LIMIT は sendForms 側で守る
+      if (settings.autoSend) await step("line", "", () => sendLine({ limit: Math.max(0, Number(process.env.LINE_DAILY_LIMIT ?? 200) || 0) }));
       if (settings.autoSend) await step("form", "", () => sendForms({ limit: Math.max(0, Number(process.env.FORM_DAILY_LIMIT ?? 30) || 0) }));
 
 

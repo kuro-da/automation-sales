@@ -20,7 +20,6 @@ export async function sendApproved(opts: { limit: number }): Promise<AgentResult
   const cfg = getMailConfig();
   const now = new Date().toISOString();
   const approved = listOutbox({ status: "approved" }).sort((a, b) => a.dueAt.localeCompare(b.dueAt));
-  const lineManual = approved.filter((i) => i.channel === "line").length;
   // dry で一度処理した物は再処理しない（毎サイクル同じ物を空打ちしてログが膨らむのを防ぐ）
   autoDb().exec("CREATE TABLE IF NOT EXISTS sender_dryrun (outbox_id TEXT PRIMARY KEY, at TEXT NOT NULL)");
   const dried = new Set((autoDb().prepare("SELECT outbox_id FROM sender_dryrun").all() as { outbox_id: string }[]).map((r) => r.outbox_id));
@@ -110,7 +109,6 @@ export async function sendApproved(opts: { limit: number }): Promise<AgentResult
   if (failed) parts.push(`失敗 ${failed}件`);
   if (held) parts.push(`保留 ${held}件`);
   if (capped) parts.push(capMsg || `本日の上限（${cfg.dailyLimit}通）に到達`);
-  if (lineManual) parts.push(`LINE手動 ${lineManual}件`);
   return {
     ok: failed === 0,
     count: sent,

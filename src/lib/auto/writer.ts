@@ -145,7 +145,10 @@ function assemble(item: OutboxItem, lead: Lead, b: Business, out: WriterOutput):
   const to = lead.contactName ? `${lead.company}\n${lead.contactName} 様` : `${lead.company}\nご担当者様`;
   // テンプレに予約リンクがあれば、AIが落としても必ず残す
   const link = item.body.match(/https?:\/\/\S+\/book\/[A-Za-z0-9._-]+/)?.[0];
-  const withLink = link && !main.includes(link) ? `${main}\n\nご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。\n${link}` : main;
+  const withBook = link && !main.includes(link) ? `${main}\n\nご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。\n${link}` : main;
+  // LINE友だち追加の案内（連携コード付き）もAIが落としたら戻す
+  const invite = item.body.match(/LINEでもご案内しています。[^\n]*\n友だち追加後にコード [A-Z0-9]{6} を送ってください。/)?.[0];
+  const withLink = invite && !withBook.includes(invite) ? `${withBook}\n\n${invite}` : withBook;
   return {
     subject: out.subject.trim().slice(0, LIMITS.email.subjectMax) || item.subject,
     body: `${to}\n\nお世話になっております。${b.sender}です。\n\n${withLink}\n\n${b.sender}`,

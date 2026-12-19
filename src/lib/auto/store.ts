@@ -198,7 +198,7 @@ export function countMonthAppointments(businessId?: string, now = new Date()): n
 
 /* ------------------------------ agent runs ------------------------------ */
 
-export type AgentName = "manager" | "scout" | "analyzer" | "writer" | "reviewer" | "sender" | "form" | "inbox" | "cycle";
+export type AgentName = "manager" | "scout" | "analyzer" | "writer" | "reviewer" | "sender" | "form" | "line" | "inbox" | "cycle";
 
 export interface AgentResult {
   ok: boolean;

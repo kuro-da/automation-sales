@@ -118,7 +118,7 @@ const stripDates = (s: string) =>
     .replace(/\d{1,2}時(\d{1,2}分)?/g, "");
 
 function numbers(s: string): string[] {
-  return stripDates(s.replace(/https?:\/\/\S+/g, " ")).replace(/(\d)[,，](?=\d{3})/g, "$1").match(/\d+/g) ?? [];
+  return stripDates(s.replace(/https?:\/\/\S+/g, " ").replace(/コード\s*[A-Z0-9]{6}/g, " ")).replace(/(\d)[,，](?=\d{3})/g, "$1").match(/\d+/g) ?? [];
 }
 
 /* --------------------------- deterministic checks --------------------------- */

@@ -62,6 +62,7 @@ export interface DraftInput {
   step: Step;
   channel: Channel;
   bookingLink?: string; // 予約ページのURL（相手が空き枠を選ぶとアポが自動で確定）
+  invite?: string; // LINE友だち追加の案内（LINE主体の事業で未連携の相手へ）
 }
 
 export interface Draft {
@@ -77,7 +78,10 @@ function greet(company: string, name: string): string {
 /** 事業設定から決定論的に作るテンプレ文面（AIなしでも必ず動く）。AIでの清書は別操作。 */
 export function buildDraft(i: DraftInput): Draft {
   const { business: b, offer, company, contactName, step, bookingLink } = i;
-  const book = bookingLink ? [`ご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。\n${bookingLink}`] : [];
+  const book = [
+    ...(bookingLink ? [`ご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。\n${bookingLink}`] : []),
+    ...(i.invite ? [i.invite] : []),
+  ];
   const to = greet(company, contactName);
   const short = i.channel === "line";
   const wrap = (subject: string, lines: string[]): Draft => {

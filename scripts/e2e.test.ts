@@ -164,6 +164,18 @@ async function main() {
     assert.equal(getReview(a1.id)?.verdict, "fix");
   });
 
+  await step("LINE主体の事業: 未連携の相手にはメールで接触し、友だち追加の案内（連携コード）を入れて検査も通る", async () => {
+    process.env.LINE_ADD_FRIEND_URL = "https://lin.ee/test";
+    const l = crm.createLead({ businessId: "sports", company: "株式会社ラインテスト", email: "hr@line-test.example", meta: verified });
+    crm.runTick();
+    const a1 = crm.listOutbox({ leadId: l.id }).find((o) => o.stepKey === "A1")!;
+    assert.equal(a1.channel, "email");
+    assert.match(a1.body, /友だち追加後にコード [A-Z0-9]{6} を送ってください/);
+    await reviewDrafts({ limit: 50 });
+    assert.equal(crm.getOutboxItem(a1.id)?.status, "approved", JSON.stringify(getReview(a1.id)));
+    delete process.env.LINE_ADD_FRIEND_URL;
+  });
+
   await step("不達通知 → そのリードのメールを無効化し、アポ・配信停止にはしない", async () => {
     const l = crm.createLead({ businessId: "oa", company: "不達株式会社", email: "nobody@bounce.example", meta: verified });
     inbox.addManualInbound({

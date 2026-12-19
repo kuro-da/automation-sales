@@ -2,17 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getLead, getOutboxItem, setOutboxStatus } from "@/lib/crm";
-import {
-  createAppointment,
-  logCall,
-  recordRun,
-  setAppointmentStatus,
-  CALL_OUTCOME_LABEL,
-  type AppointmentStatus,
-  type CallOutcome,
-} from "@/lib/auto/store";
-import { addManualInbound, countCallbacks, linkInboundLead, processInbox, processOne, scheduleCallback, INTENT_LABEL } from "@/lib/auto/inbox";
+import { getLead } from "@/lib/crm";
+import { getBusiness } from "@/lib/businesses";
+import { ensureCallScript, recordCallOutcome, sessionQueue, type CachedScript, type CallOutcomeResult, type SessionLead } from "@/lib/auto/calls";
+import { createAppointment, recordRun, setAppointmentStatus, type AppointmentStatus } from "@/lib/auto/store";
+import { addManualInbound, linkInboundLead, processInbox, processOne, INTENT_LABEL } from "@/lib/auto/inbox";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -77,25 +71,38 @@ export async function manualAppointmentAction(form: FormData) {
   go("/appointments", appt ? `アポを登録しました（${appt.company ?? getLead(leadId)?.company ?? ""}）` : "登録できませんでした");
 }
 
-/** 架電結果を記録し、その架電タスクを実施済みにする。不在・再架電は次のコールを予約。 */
+/** 架電結果を記録し、その架電タスクを実施済みにする（一覧画面のフォーム用）。後続の自動化は calls.recordCallOutcome。 */
 export async function logCallAction(form: FormData) {
-  const outboxId = str(form, "outboxId");
-  const item = getOutboxItem(outboxId);
-  const outcome = str(form, "outcome") as CallOutcome;
-  if (!item || !Object.hasOwn(CALL_OUTCOME_LABEL, outcome)) go("/calls", "架電タスクが見つかりません");
-  if (item!.channel !== "call") go("/calls", "架電タスクではありません");
-  if (item!.status === "sent" || item!.status === "skipped") go("/calls", "この架電は記録済みです（二重送信を防止）");
-  const note = str(form, "note").slice(0, 1000);
-  const rawAt = str(form, "scheduledAt");
-  if (rawAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(rawAt)) go("/calls", "日時の形式が正しくありません");
-  const at = rawAt || null;
-  logCall(item!.leadId, outcome, note, outcome === "appointment" ? at : null);
-  setOutboxStatus(outboxId, "sent");
-  let extra = "";
-  if (outcome === "callback" || (outcome === "absent" && countCallbacks(item!.leadId) < 3)) {
-    const due = at ? new Date(`${at}:00+09:00`) : new Date(Date.now() + 86_400_000);
-    const dueIso = isNaN(due.getTime()) ? new Date(Date.now() + 86_400_000).toISOString() : due.toISOString();
-    if (scheduleCallback(item!.leadId, item!.body, dueIso)) extra = "／再架電を予約";
-  }
-  go("/calls", `${getLead(item!.leadId)?.company ?? ""}: ${CALL_OUTCOME_LABEL[outcome]}を記録${extra}`);
+  const r = recordCallOutcome({
+    outboxId: str(form, "outboxId"),
+    outcome: str(form, "outcome"),
+    note: str(form, "note"),
+    scheduledAt: str(form, "scheduledAt") || null,
+  });
+  go("/calls", r.message);
+}
+
+/* ---------------------------- 架電セッション（JSONを返す） ---------------------------- */
+
+/** セッション画面から結果を記録（画面遷移しない）。二重送信は duplicate で返る。 */
+export async function sessionLogCallAction(input: { outboxId: string; outcome: string; note?: string; scheduledAt?: string | null }): Promise<CallOutcomeResult> {
+  const r = recordCallOutcome({
+    outboxId: String(input?.outboxId ?? ""),
+    outcome: String(input?.outcome ?? ""),
+    note: String(input?.note ?? ""),
+    scheduledAt: input?.scheduledAt ? String(input.scheduledAt) : null,
+  });
+  return r;
+}
+
+/** 最新の優先キュー（再架電の時刻が来た物も拾う）。 */
+export async function sessionQueueAction(businessId?: string): Promise<SessionLead[]> {
+  const biz = businessId && getBusiness(businessId) ? businessId : undefined;
+  return sessionQueue({ businessId: biz, limit: 40 });
+}
+
+/** AIトークスクリプト（リードごとに1回だけ生成・以後はキャッシュ）。 */
+export async function callScriptAction(leadId: string): Promise<{ script: CachedScript | null; error?: string }> {
+  if (!getLead(String(leadId ?? ""))) return { script: null, error: "リードが見つかりません" };
+  return ensureCallScript(String(leadId));
 }

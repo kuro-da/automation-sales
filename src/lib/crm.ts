@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isLineUserId, lineInviteText } from "./auto/line";
 import { bookingUrl } from "./auto/booking";
 import { getDb } from "./db";
 import { crossSellTargets, getBusiness, mustBusiness } from "./businesses";
@@ -309,7 +310,8 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
       offer = targets[(idx + hash(lead.id)) % targets.length];
     }
     const bookingLink = next.stage !== "C" ? bookingUrl(lead.id, asOf) : undefined;
-    const draft = buildDraft({ business: biz, offer, company: lead.company, contactName: lead.contactName, step: next, channel, bookingLink });
+    const invite = biz.primaryChannel === "line" && (channel === "email" || channel === "form") && next.stage !== "C" ? lineInviteText(lead.id) : "";
+    const draft = buildDraft({ business: biz, offer, company: lead.company, contactName: lead.contactName, step: next, channel, bookingLink, invite });
     const dueAt = new Date(base + next.dayOffset * DAY).toISOString();
     d.prepare(
       `INSERT INTO outbox (id, lead_id, step_key, stage, channel, offer_business_id, subject, body, status, due_at, created_at)
@@ -330,6 +332,14 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
  * フォームが使えない（CAPTCHA・営業お断り等）と判定済みならメールのまま（レビューで止まり、架電で補う）。
  */
 function pickChannel(primary: Channel, lead: Lead): Channel {
+  if (primary === "line") {
+    // LINE は友だち連携済み（userId あり）の人にだけ自動で送れる。未連携ならメール→フォームで接触し、LINE友だち追加を案内
+    if (isLineUserId(lead.lineId) && !lead.meta.lineBlocked) return "line";
+    if (lead.email.trim()) return "email";
+    const f = String(lead.meta.contactForm ?? "").trim();
+    if (f && !lead.meta.formBlocked) return "form";
+    return "line";
+  }
   if (primary !== "email" || lead.email.trim()) return primary;
   const form = String(lead.meta.contactForm ?? "").trim();
   if (form && !lead.meta.formBlocked) return "form";

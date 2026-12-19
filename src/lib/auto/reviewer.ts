@@ -226,6 +226,8 @@ export async function reviewDrafts(opts: { businessId?: string; limit: number })
       // 要修正・送信不可はリード側（確認済み・メール登録など）が変わり得るので半日ごとに見直す
       const r = getReview(i.id);
       if (!r || r.verdict === "pass") return false;
+      // LINE 未連携で止まっていた下書きは、友だち連携された時点ですぐ見直す
+      if (i.channel === "line" && r.issues.some((x) => /LINE ID/.test(x)) && (getLead(i.leadId)?.lineId ?? "").trim()) return true;
       // 調査（確認済み化）がレビュー後に行われたら、すぐ見直す
       const verifiedAt = String(getLead(i.leadId)?.meta.verifiedAt ?? "");
       if (verifiedAt && verifiedAt > r.reviewedAt) return true;
