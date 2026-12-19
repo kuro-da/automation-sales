@@ -102,7 +102,7 @@ export function saveSettings(next: AutoSettings) {
 
 /* ---------------------------- appointments ---------------------------- */
 
-export type AppointmentSource = "email_reply" | "line" | "call" | "form" | "manual";
+export type AppointmentSource = "email_reply" | "line" | "call" | "form" | "manual" | "booking";
 export type AppointmentStatus = "scheduled" | "done" | "no_show" | "canceled";
 
 export interface Appointment {

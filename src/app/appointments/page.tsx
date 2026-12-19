@@ -8,7 +8,7 @@ import { appointmentStatusAction, manualAppointmentAction } from "../auto-action
 
 export const dynamic = "force-dynamic";
 
-const SOURCE_JA: Record<string, string> = { email_reply: "メール返信", line: "LINE", call: "架電", form: "フォーム", manual: "手動" };
+const SOURCE_JA: Record<string, string> = { email_reply: "メール返信", line: "LINE", call: "架電", form: "フォーム", booking: "予約ページ", manual: "手動" };
 const STATUS_JA: Record<AppointmentStatus, string> = { scheduled: "予定", done: "実施済み", no_show: "不在・すっぽかし", canceled: "キャンセル" };
 const STATUS_CLS: Record<AppointmentStatus, string> = {
   scheduled: "bg-sky-100 text-sky-800",

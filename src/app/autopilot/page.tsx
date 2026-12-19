@@ -7,6 +7,7 @@ import { planAll, type Pace, type PaceStatus } from "@/lib/auto/pacing";
 import { cycleStatus } from "@/lib/auto/orchestrator";
 import { businessName, getSettings, listAgentRuns, type AgentName, type AgentRun } from "@/lib/auto/store";
 import { runCycleAction } from "../auto-actions/autopilot-actions";
+import { readiness, type CheckLevel } from "@/lib/auto/readiness";
 
 export const dynamic = "force-dynamic";
 
@@ -193,6 +194,24 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
 
       <Flash msg={msg} ok={ok !== "0"} />
 
+      <Readiness />
+
+      <nav className="flex flex-wrap gap-2 text-xs font-bold">
+        {[
+          ["/autopilot/settings", "目標・自動化の設定"],
+          ["/autopilot/booking", "予約ページの受付枠"],
+          ["/autopilot/mailboxes", "送信元メールボックス"],
+          ["/forms", "フォーム送信"],
+          ["/calls", "架電リスト"],
+          ["/inbox", "受信箱"],
+          ["/appointments", "アポ一覧"],
+        ].map(([href, label]) => (
+          <Link key={href} href={href} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:border-brand-400 hover:text-brand-700">
+            {label}
+          </Link>
+        ))}
+      </nav>
+
       <div className="flex flex-wrap gap-2 text-xs">
         <span className={`rounded-full px-3 py-1 font-bold ${settings.autopilot ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
           自動実行 {settings.autopilot ? `ON（毎日 ${settings.runHour}:00 以降）` : "OFF"}
@@ -310,5 +329,45 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
         )}
       </section>
     </div>
+  );
+}
+
+const LEVEL: Record<CheckLevel, { mark: string; cls: string }> = {
+  ok: { mark: "✓", cls: "bg-emerald-100 text-emerald-700" },
+  warn: { mark: "!", cls: "bg-amber-100 text-amber-700" },
+  todo: { mark: "×", cls: "bg-rose-100 text-rose-700" },
+};
+
+/** 本番稼働チェック: 実際にアポを取るまでに足りない設定 */
+function Readiness() {
+  const r = readiness();
+  return (
+    <details open={!r.ready} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <summary className="cursor-pointer text-sm font-bold text-slate-800">
+        本番稼働チェック{" "}
+        <span className={`ml-2 rounded-full px-2.5 py-0.5 text-xs ${r.ready ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+          {r.ready ? "必須設定は完了" : `必須の未設定 ${r.todo}件`}
+        </span>
+      </summary>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {r.checks.map((c) => (
+          <li key={c.key} className="flex gap-3 rounded-xl border border-slate-100 p-3">
+            <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black ${LEVEL[c.level].cls}`}>{LEVEL[c.level].mark}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-slate-800">
+                {c.href ? (
+                  <Link href={c.href} className="hover:underline">
+                    {c.label}
+                  </Link>
+                ) : (
+                  c.label
+                )}
+              </span>
+              <span className="block break-words text-xs text-slate-500">{c.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

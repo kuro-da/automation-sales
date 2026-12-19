@@ -1,7 +1,8 @@
 import { PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { getMailConfig, missingConfig } from "@/lib/mailer";
-import { countSentToday } from "@/lib/crm";
+import Link from "next/link";
+import { mailCapacityToday } from "@/lib/auto/mailboxes";
 import { verifySmtpAction } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -29,11 +30,13 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const miss = missingConfig(c);
   const mode = MODE_LABEL[c.mode];
   const configured = miss.length === 0;
+  const cap = mailCapacityToday();
   const checks: [string, boolean][] = [
     ["SMTP_HOST（SMTPサーバー）", !!c.host],
     ["SMTP_USER / SMTP_PASS", !!c.user && !!c.pass],
     ["MAIL_FROM（送信元アドレス）", !!c.from],
     ["MAIL_FOOTER（会社名・住所・連絡先）", c.footer.length > 0],
+    ...(cap.pool ? ([[`MAIL_ACCOUNTS（追加の送信ボックス ${cap.boxes.filter((b) => b.id !== "main").length}個）`, cap.boxes.some((b) => b.id !== "main" && b.configured)]] as [string, boolean][]) : []),
     ...(c.mode === "test" ? ([["MAIL_TEST_TO（テスト宛先）", !!c.testTo]] as [string, boolean][]) : []),
   ];
 
@@ -49,7 +52,9 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
             {configured ? "設定済み" : "未設定あり"}
           </span>
           <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${mode.cls}`}>モード：{mode.t}</span>
-          <span className="ml-auto text-xs text-slate-400">本日の送信 {countSentToday("email")} / 上限 {c.dailyLimit} 通</span>
+          <span className="ml-auto text-xs text-slate-400">
+            本日の送信 {cap.used} / 上限 {cap.total} 通{cap.pool ? `（送信ボックス ${cap.active}/${cap.boxes.length}）` : ""}
+          </span>
         </div>
         <p className="mt-2 text-sm text-slate-600">{mode.d}。承認済みのメールだけが送信でき、配信停止のリードと1日の上限は自動で除外されます。</p>
 
@@ -67,12 +72,32 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
             <button className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700">SMTP接続テスト</button>
           </form>
           <span className="text-xs text-slate-400">接続の確認のみ（メールは送りません）</span>
+          <Link href="/autopilot/mailboxes" className="ml-auto rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+            送信ボックス・到達率の管理 →
+          </Link>
         </div>
+
+        {cap.boxes.length > 0 && (cap.pool || cap.boxes[0].configured) && (
+          <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100 text-sm">
+            {cap.boxes.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                <span className="font-semibold text-slate-800">{b.from || b.id}</span>
+                <span className="text-xs text-slate-500">
+                  {!b.enabled ? "停止中" : b.autoPaused ? "本日自動停止" : !b.configured ? "未設定" : b.rampCap != null ? `慣らし ${b.warmupDay}日目` : "稼働中"}
+                </span>
+                <span className="ml-auto text-xs text-slate-500">
+                  本日 {b.used} / {b.cap} 通
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className="mt-5 rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
           <div className="font-bold text-slate-700">設定の手順</div>
           <ol className="mt-1 list-decimal space-y-0.5 pl-4">
             <li>プロジェクト直下の <code className="rounded bg-white px-1">.env.example</code> の「自社メール送信」ブロックを <code className="rounded bg-white px-1">.env.local</code> にコピーして値を入力</li>
+            <li>送信枠を増やすときは MAIL_ACCOUNTS に2個目以降のボックスを追加（書式は「送信ボックス」画面）</li>
             <li>開発サーバーを再起動 →「SMTP接続テスト」</li>
             <li><code className="rounded bg-white px-1">MAIL_MODE=test</code> にして自分宛にテスト送信 → 問題なければ <code className="rounded bg-white px-1">live</code></li>
           </ol>

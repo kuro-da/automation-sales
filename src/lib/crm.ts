@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { bookingUrl } from "./auto/booking";
 import { getDb } from "./db";
 import { crossSellTargets, getBusiness, mustBusiness } from "./businesses";
 import { buildDraft, stepsFor, type Stage } from "./sequences";
@@ -307,7 +308,8 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
       const idx = steps.findIndex((x) => x.key === next.key);
       offer = targets[(idx + hash(lead.id)) % targets.length];
     }
-    const draft = buildDraft({ business: biz, offer, company: lead.company, contactName: lead.contactName, step: next, channel });
+    const bookingLink = next.stage !== "C" ? bookingUrl(lead.id, asOf) : undefined;
+    const draft = buildDraft({ business: biz, offer, company: lead.company, contactName: lead.contactName, step: next, channel, bookingLink });
     const dueAt = new Date(base + next.dayOffset * DAY).toISOString();
     d.prepare(
       `INSERT INTO outbox (id, lead_id, step_key, stage, channel, offer_business_id, subject, body, status, due_at, created_at)

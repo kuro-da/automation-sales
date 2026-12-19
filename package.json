@@ -11,7 +11,9 @@
     "db:init": "node scripts/init-db.mjs",
     "test:forms": "node scripts/form-fixture/run-test.mjs",
     "test:e2e": "tsx scripts/e2e.test.ts",
-    "test": "npm run test:e2e && npm run test:forms"
+    "test:mail": "tsx scripts/mailbox.test.ts",
+    "test": "npm run test:e2e && npm run test:mail && npm run test:forms && npm run test:booking",
+    "test:booking": "tsx scripts/booking.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.124.0",

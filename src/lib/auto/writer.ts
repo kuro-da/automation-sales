@@ -138,12 +138,17 @@ function assemble(item: OutboxItem, lead: Lead, b: Business, out: WriterOutput):
     .replace(/今後このようなご案内が不要[\s\S]*$/, "")
     .trim();
   if (item.channel === "line") {
-    return { subject: out.subject.trim() || item.subject, body: `${lead.contactName || "ご担当者"}様\n${main}` };
+    const lineLink = item.body.match(/https?:\/\/\S+\/book\/[A-Za-z0-9._-]+/)?.[0];
+    const lineMain = lineLink && !main.includes(lineLink) ? `${main}\n日程はこちらから: ${lineLink}` : main;
+    return { subject: out.subject.trim() || item.subject, body: `${lead.contactName || "ご担当者"}様\n${lineMain}` };
   }
   const to = lead.contactName ? `${lead.company}\n${lead.contactName} 様` : `${lead.company}\nご担当者様`;
+  // テンプレに予約リンクがあれば、AIが落としても必ず残す
+  const link = item.body.match(/https?:\/\/\S+\/book\/[A-Za-z0-9._-]+/)?.[0];
+  const withLink = link && !main.includes(link) ? `${main}\n\nご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。\n${link}` : main;
   return {
     subject: out.subject.trim().slice(0, LIMITS.email.subjectMax) || item.subject,
-    body: `${to}\n\nお世話になっております。${b.sender}です。\n\n${main}\n\n${b.sender}`,
+    body: `${to}\n\nお世話になっております。${b.sender}です。\n\n${withLink}\n\n${b.sender}`,
   };
 }
 

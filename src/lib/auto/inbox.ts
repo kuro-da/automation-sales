@@ -5,6 +5,7 @@
  * 3) 意図に応じて動く: アポ登録＋確認返信ドラフト／質問への返信ドラフト／配信停止／失注／保留メモ
  * アポの計上は必ず store.ts の createAppointment() を通す。
  */
+import { recordBounce } from "./mailboxes";
 import { markPersonalized } from "./wr-checks";
 import { randomUUID } from "node:crypto";
 import { generateStructured, hasApiKey } from "../anthropic";
@@ -489,6 +490,15 @@ function insertReplyDraft(msg: InboundMessage, lead: Lead, subject: string, body
   return id;
 }
 
+/** 不達になったメールアドレスを使わないようにする（以後のメール下書きは「メール未登録」で止まり、フォーム／架電へ） */
+function setLeadEmailBounced(leadId: string, addr: string) {
+  const lead = getLead(leadId);
+  if (!lead || lead.email.trim().toLowerCase() !== addr) return;
+  const meta = { ...lead.meta, bouncedEmail: addr };
+  db().prepare("UPDATE leads SET email='', meta=? WHERE id=?").run(JSON.stringify(meta), leadId);
+  logActivity(leadId, `メール不達のため ${addr} を無効化（フォーム・架電で継続）`);
+}
+
 function markHandled(id: string, c: Classification | null, action: string, replyId: string | null = null) {
   db()
     .prepare(
@@ -510,9 +520,42 @@ function validLocalDatetime(v: string): boolean {
 /** アポ自動登録に必要な確信度（AI判定時）。下回るものは「質問」として人が確認する。 */
 const APPT_MIN_CONFIDENCE = 0.6;
 
+/** 不達通知（バウンス）か。送信者・件名で判定し、不達になった宛先アドレスを本文から拾う。 */
+export function detectBounce(fromAddr: string, subject: string, body: string): { bounced: string[] } | null {
+  const from = fromAddr.toLowerCase();
+  const isDaemon = /mailer-daemon|postmaster|mail delivery (subsystem|system)/.test(from);
+  const isSubject = /undeliver|delivery status notification|delivery failure|returned mail|failure notice|mail delivery failed|配信不能|未配信|配信エラー|送信エラー|宛先不明/i.test(subject);
+  if (!isDaemon && !isSubject) return null;
+  const own = new Set([(process.env.MAIL_FROM ?? "").toLowerCase(), from]);
+  const found = new Set<string>();
+  const re = /(?:final-recipient:\s*rfc822;\s*|original-recipient:\s*rfc822;\s*|<|\s|^)([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/gim;
+  for (const m of body.matchAll(re)) {
+    const a = m[1].toLowerCase();
+    if (own.has(a) || /mailer-daemon|postmaster/.test(a)) continue;
+    found.add(a);
+  }
+  return { bounced: [...found].slice(0, 5) };
+}
+
 export async function processOne(id: string): Promise<{ intent: InboundIntent; action: string; appointment: boolean } | null> {
   const msg = getInbound(id);
   if (!msg) return null;
+  // 不達通知: 送信ボックスの失敗として記録（自動停止に効く）し、該当リードのメールを無効扱いにする
+  const bounce = detectBounce(msg.fromAddr, msg.subject, msg.body);
+  if (bounce) {
+    const leads: string[] = [];
+    for (const addr of bounce.bounced) {
+      recordBounce(addr, `不達: ${msg.subject}`.slice(0, 200));
+      const hit = matchLead(addr);
+      if (hit?.how === "email") {
+        setLeadEmailBounced(hit.lead.id, addr);
+        leads.push(hit.lead.company);
+      }
+    }
+    const action = `不達通知（${bounce.bounced.join(", ") || "宛先不明"}）${leads.length ? ` → ${leads.join("・")} のメールを無効化` : ""}`;
+    markHandled(id, null, action);
+    return { intent: "other", action, appointment: false };
+  }
   const lead = msg.leadId ? getLead(msg.leadId) : null;
   const c = await classify(msg, lead);
   // AI判定は確信度で、キーワード判定は具体的な日時が読み取れたかで、アポ自動登録の可否を決める

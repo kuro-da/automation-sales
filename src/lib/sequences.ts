@@ -61,6 +61,7 @@ export interface DraftInput {
   contactName: string;
   step: Step;
   channel: Channel;
+  bookingLink?: string; // 予約ページのURL（相手が空き枠を選ぶとアポが自動で確定）
 }
 
 export interface Draft {
@@ -75,7 +76,8 @@ function greet(company: string, name: string): string {
 
 /** 事業設定から決定論的に作るテンプレ文面（AIなしでも必ず動く）。AIでの清書は別操作。 */
 export function buildDraft(i: DraftInput): Draft {
-  const { business: b, offer, company, contactName, step } = i;
+  const { business: b, offer, company, contactName, step, bookingLink } = i;
+  const book = bookingLink ? [`ご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。\n${bookingLink}`] : [];
   const to = greet(company, contactName);
   const short = i.channel === "line";
   const wrap = (subject: string, lines: string[]): Draft => {
@@ -91,12 +93,14 @@ export function buildDraft(i: DraftInput): Draft {
         `${b.audience}の皆さまに、${b.offering}をご案内しております。`,
         b.hookPitch + "。",
         `まずは「${b.cta}」だけでもいかがでしょうか。ご都合のよい日時をご返信ください。`,
+        ...book,
       ]);
     case "followup_nudge":
       return wrap(`Re:【${b.short}】${b.hook}のご案内`, [
         `先日お送りした${b.hook}の件、念のため再度ご連絡いたしました。`,
         `お忙しければ、「興味あり／今は不要」の一言だけでもご返信いただけると助かります。`,
         `ご希望があれば${b.cta}の候補日をこちらから複数お出しします。`,
+        ...book,
       ]);
     case "call_script":
       return {
@@ -108,12 +112,14 @@ export function buildDraft(i: DraftInput): Draft {
           `【提案】${b.hookPitch}。まずは${b.cta}でいかがでしょう？`,
           `【切り返し】「間に合ってる」→ 比較材料として無料で試せる点を伝え、手ぶらで帰らず次の接点（資料送付・再架電日）を確約する`,
           `【結果記録】アポ取得 / 資料送付で継続 / 不要（理由を記入）`,
+          ...(bookingLink ? [`【予約リンク】日程をその場で決めきれない場合は、このURLをメール・SMSで送る: ${bookingLink}`] : []),
         ].join("\n"),
       };
     case "final_notice":
       return wrap(`【最終のご案内】${b.hook}`, [
         `これまで${b.hook}のご案内を差し上げてまいりました。今回を最後のご案内とさせていただきます。`,
         `ご関心がございましたら、このメールにご返信ください。${b.cta}を優先的にお取りします。`,
+        ...book,
         `ご不要の場合はご放念ください。今後の案内を停止したい場合もお知らせください。`,
       ]);
     case "thanks_materials":
@@ -131,6 +137,7 @@ export function buildDraft(i: DraftInput): Draft {
       return wrap(`その後のご状況はいかがでしょうか`, [
         `${b.offering}の件、その後のご検討状況はいかがでしょうか。`,
         `社内の確認事項や、比較中の条件があれば遠慮なくお知らせください。判断材料の追加をご用意します。`,
+        ...book,
       ]);
     case "stall_alert":
       return {

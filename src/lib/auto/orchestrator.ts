@@ -155,7 +155,7 @@ export async function runDailyCycle(opts: { businessId?: string; dryRun?: boolea
       if (!settings.autoSend) {
         await step("sender", "", async () => ok(0, "自動送信がオフのため送信していません（配信キューで人が承認・送信）"));
       } else if (budget <= 0) {
-        await step("sender", "", async () => ok(0, `本日のメール上限（MAIL_DAILY_LIMIT=${mail.dailyLimit}）に達しているため送信なし`));
+        await step("sender", "", async () => ok(0, `本日のメール送信枠（${mail.dailyLimit}通）を使い切ったため送信なし`));
       } else {
         await step("sender", "", () => sendApproved({ limit: budget }));
       }

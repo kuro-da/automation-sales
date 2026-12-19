@@ -33,6 +33,7 @@ export async function sendApproved(opts: { limit: number }): Promise<AgentResult
     held = 0,
     attempted = 0;
   let capped = false;
+  let capMsg = "";
   const detail: { id: string; result: string }[] = [];
 
   for (const item of emails) {
@@ -66,7 +67,20 @@ export async function sendApproved(opts: { limit: number }): Promise<AgentResult
     if (!claimed) continue;
     attempted++;
     try {
-      const r = await sendMail({ to: lead.email, subject: item.subject, body: item.body });
+      const r = await sendMail({ to: lead.email, subject: item.subject, body: item.body, leadId: lead.id, outboxId: item.id });
+      if (r.deferred) {
+        // 送らずに後回し（全ボックス上限／担当ボックスが本日不可／同一ドメインの間引き）。承認済みのまま残す
+        if (cfg.mode === "live") getDb().prepare("UPDATE outbox SET status='approved', sent_at=NULL WHERE id=? AND status='sent'").run(item.id);
+        attempted--;
+        if (r.deferred === "cap" || r.deferred === "none") {
+          capped = true;
+          capMsg = r.message;
+          break;
+        }
+        held++;
+        detail.push({ id: item.id, result: `保留: ${r.message}` });
+        continue;
+      }
       if (r.ok && r.sent) {
         sent++;
         logActivity(lead.id, `${item.stepKey} を自動送信（email → ${lead.email}）`);
@@ -95,7 +109,7 @@ export async function sendApproved(opts: { limit: number }): Promise<AgentResult
   }
   if (failed) parts.push(`失敗 ${failed}件`);
   if (held) parts.push(`保留 ${held}件`);
-  if (capped) parts.push(`本日の上限（${cfg.dailyLimit}通）に到達`);
+  if (capped) parts.push(capMsg || `本日の上限（${cfg.dailyLimit}通）に到達`);
   if (lineManual) parts.push(`LINE手動 ${lineManual}件`);
   return {
     ok: failed === 0,

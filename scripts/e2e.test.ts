@@ -71,6 +71,7 @@ async function main() {
     const get = (id: string) => crm.listOutbox({ leadId: id }).find((o) => o.stepKey === "A1")!;
     assert.equal(get(mail.id).status, "approved", JSON.stringify(getReview(get(mail.id).id)));
     assert.equal(get(form.id).status, "approved", JSON.stringify(getReview(get(form.id).id)));
+    assert.match(get(mail.id).body, /\/book\/[A-Za-z0-9._-]+/, "初回メールに予約リンクが入る");
     const inv = get(invalid.id);
     assert.ok(inv.status !== "approved", "無効リードは承認されない");
   });
@@ -161,6 +162,22 @@ async function main() {
     const a1 = crm.listOutbox({ leadId: l.id }).find((o) => o.stepKey === "A1")!;
     assert.equal(a1.status, "draft");
     assert.equal(getReview(a1.id)?.verdict, "fix");
+  });
+
+  await step("不達通知 → そのリードのメールを無効化し、アポ・配信停止にはしない", async () => {
+    const l = crm.createLead({ businessId: "oa", company: "不達株式会社", email: "nobody@bounce.example", meta: verified });
+    inbox.addManualInbound({
+      fromAddr: "MAILER-DAEMON@mx.example",
+      subject: "Undelivered Mail Returned to Sender",
+      body: ["This is the mail system.", "", "<nobody@bounce.example>: host mx.bounce.example said: 550 User unknown", "", "Final-Recipient: rfc822; nobody@bounce.example"].join("\n"),
+      channel: "email",
+    });
+    await inbox.processInbox({ limit: 10 });
+    const after = crm.getLead(l.id)!;
+    assert.equal(after.email, "");
+    assert.equal(after.meta.bouncedEmail, "nobody@bounce.example");
+    assert.equal(after.unsubscribed, false);
+    assert.equal(after.status, "new");
   });
 
   await step("架電でアポ獲得 → 月次カウントに加算", () => {

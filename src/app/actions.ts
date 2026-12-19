@@ -145,7 +145,7 @@ export async function sendEmailAction(form: FormData) {
   const cfg = getMailConfig();
   if (cfg.mode !== "dry" && countSentToday("email") >= cfg.dailyLimit) back(form, `本日の送信上限（${cfg.dailyLimit}通）に達しました`);
 
-  const r = await sendMail({ to: lead!.email, subject: item!.subject, body: item!.body });
+  const r = await sendMail({ to: lead!.email, subject: item!.subject, body: item!.body, leadId: lead!.id, outboxId: item!.id });
   if (r.ok && r.sent) setOutboxStatus(item!.id, "sent");
   else logActivity(lead!.id, `${item!.stepKey}: ${r.message}`);
   revalidatePath("/", "layout");

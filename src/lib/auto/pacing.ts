@@ -5,7 +5,7 @@
  */
 import { BUSINESSES, getBusiness } from "../businesses";
 import { countSentToday } from "../crm";
-import { getMailConfig } from "../mailer";
+import { mailCapacityToday } from "./mailboxes";
 import { autoDb, countMonthAppointments, getSettings, type AutoSettings } from "./store";
 
 const DAY = 86_400_000;
@@ -173,6 +173,7 @@ interface Ctx {
   settings: AutoSettings;
   days: ReturnType<typeof businessDays>;
   mailLimit: number;
+  mailNote: string; // メール枠の内訳（why[] 用）
   formLimit: number;
   emailBusinesses: number;
 }
@@ -180,7 +181,11 @@ interface Ctx {
 function context(now = new Date()): Ctx {
   const settings = getSettings();
   const emailBusinesses = BUSINESSES.filter((b) => !b.draft && settings.targets[b.id]?.enabled && b.primaryChannel === "email").length;
-  return { now, settings, days: businessDays(now), mailLimit: getMailConfig().dailyLimit, formLimit: Math.max(0, Number(process.env.FORM_DAILY_LIMIT ?? 30) || 0), emailBusinesses: Math.max(1, emailBusinesses) };
+  const cap = mailCapacityToday(now);
+  const mailNote = cap.pool
+    ? `送信ボックス ${cap.active}/${cap.boxes.length} 個の合計 ${cap.boxTotal} 通${cap.warming ? `〔うち慣らし運転中 ${cap.warming} 個〕` : ""}${cap.ceiling != null && cap.ceiling < cap.boxTotal ? `・全体の天井 MAIL_DAILY_LIMIT ${cap.ceiling}` : ""}`
+    : `MAIL_DAILY_LIMIT ${cap.total}（送信ボックス1個）`;
+  return { now, settings, days: businessDays(now), mailLimit: cap.total, mailNote, formLimit: Math.max(0, Number(process.env.FORM_DAILY_LIMIT ?? 30) || 0), emailBusinesses: Math.max(1, emailBusinesses) };
 }
 
 function plan(businessId: string, ctx: Ctx): Pace {
@@ -210,7 +215,7 @@ function plan(businessId: string, ctx: Ctx): Pace {
   const projected = Math.round(actual + pacePerDay * left);
 
   const primaryChannel = biz?.primaryChannel ?? "email";
-  // メールは MAIL_DAILY_LIMIT を、メール主体の事業で等分する（フォロー配信分も同じ枠を使うので半分を初回に回す）
+  // メールは本日の送信枠（送信ボックスの上限の合計。単一アカウントなら MAIL_DAILY_LIMIT）を、メール主体の事業で等分する（フォロー配信分も同じ枠を使うので半分を初回に回す）
   const mailOnly = primaryChannel === "email" ? Math.max(1, Math.floor(ctx.mailLimit / ctx.emailBusinesses / 2)) : null;
   // 問い合わせフォーム（メール未取得の会社へ初回のみ）は FORM_DAILY_LIMIT を同じく等分。初回接触の枠に上乗せする。
   const formPerBusiness = primaryChannel === "email" ? Math.floor(ctx.formLimit / ctx.emailBusinesses) : 0;
@@ -233,7 +238,7 @@ function plan(businessId: string, ctx: Ctx): Pace {
     `初回配信1件あたりのアポ期待値 = 返信率 ${pct(rates.reply.value)} × 返信→アポ ${pct(rates.replyToAppt.value)} = ${pct(perFirstTouch)}。`,
     `配信だけなら1日 ${touchesWanted} 件必要。上限は ${
       mailPerBusiness != null
-        ? `メール枠 ${mailOnly} 件（MAIL_DAILY_LIMIT ${ctx.mailLimit} ÷ メール事業 ${ctx.emailBusinesses} ÷ 2）＋フォーム枠 ${formPerBusiness} 件（FORM_DAILY_LIMIT ${ctx.formLimit} ÷ ${ctx.emailBusinesses}）・`
+        ? `メール枠 ${mailOnly} 件（送信枠 ${ctx.mailLimit} 通 = ${ctx.mailNote} ÷ メール事業 ${ctx.emailBusinesses} ÷ 2）＋フォーム枠 ${formPerBusiness} 件（FORM_DAILY_LIMIT ${ctx.formLimit} ÷ ${ctx.emailBusinesses}）・`
         : "LINE（人が送信）・"
     }発掘上限 ${t.dailyScoutMax} 件 × 連絡先あり ${pct(rates.verify.value)} → 初回配信は 1日 ${firstTouches} 件。`,
     gap > 0
