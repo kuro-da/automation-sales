@@ -26,13 +26,13 @@ Node.js 22.5+ 必須（`node:sqlite` を使用するため。20系不可）。
 
 テスト: `npm test`（= `npm run test:e2e` オートパイロット通し試験〔使い捨てDB・外部送信なし〕＋ `npm run test:forms` フォーム送信エンジンをローカル見本サイトに live 送信）。
 
-Note: `.claude/launch.json` はポート4321でdevサーバを起動する設定（別プロジェクト sfa-crm-app が3000番を使うため）。
+Note: `.claude/launch.json` はポート4322（autoPort）でdevサーバを起動する設定（別プロジェクト sfa-crm-app が3000番を使うため）。
 
 ## Architecture
 
 **LLM連携は `src/lib/anthropic.ts` に集約。** 2つの生成パターンのみ:
 - `streamAssistantText()` — system + 会話履歴からプレーンテキストの `ReadableStream` を返す。ロープレのチャット応答・壁打ち相談で使用。API route はこの stream をそのまま `Response` の body にして返し、クライアントは `useChatStream.ts`（`src/components/`）で読む。
-- `generateStructured<T>()` — `tool_choice: {type: "tool", name: ...}` を強制して単一の tool_use を取り出し、構造化JSONを得る。ロープレ評価とスクリプト添削で使用（対応する input_schema は `src/lib/prompts.ts` の `EVALUATION_TOOL_SCHEMA` / `SCRIPT_REVIEW_TOOL_SCHEMA`）。
+- `generateStructured<T>()` — 構造化出力（`output_config.format` の json_schema、未対応モデルは JSON 指示＋パースにフォールバック）で構造化JSONを得る。ロープレ評価とスクリプト添削で使用（対応する input_schema は `src/lib/prompts.ts` の `EVALUATION_TOOL_SCHEMA` / `SCRIPT_REVIEW_TOOL_SCHEMA`）。
 
 **ドメイン定義とプロンプトは分離されている:**
 - `src/lib/personas.ts` — 顧客ペルソナ（役職・人物像・口ぐせ・難易度別スタンス等）
