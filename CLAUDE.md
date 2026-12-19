@@ -24,7 +24,7 @@ Node.js 22.5+ 必須（`node:sqlite` を使用するため。20系不可）。
 
 セットアップ: `.env.local` に `ANTHROPIC_API_KEY` を設定（`.env.example` 参照）。任意で `ANTHROPIC_MODEL`（既定 `claude-sonnet-5`）と `DATABASE_PATH`（既定 `./data/coach.db`、絶対パスのみ有効）。
 
-自動テストは存在しない。
+テスト: `npm test`（= `npm run test:e2e` オートパイロット通し試験〔使い捨てDB・外部送信なし〕＋ `npm run test:forms` フォーム送信エンジンをローカル見本サイトに live 送信）。
 
 Note: `.claude/launch.json` はポート4321でdevサーバを起動する設定（別プロジェクト sfa-crm-app が3000番を使うため）。
 
@@ -48,3 +48,16 @@ Note: `.claude/launch.json` はポート4321でdevサーバを起動する設定
 **型定義は `src/lib/types.ts` に集約**（`Evaluation`, `ScriptFeedback`, `RoleplaySessionRecord` 等）。DBの行↔レコード変換 (`rowToRoleplay` 等) もこれらの型に沿う。
 
 すべてのUIコピー・プロンプトは日本語。
+
+## 営業オートパイロット（src/lib/auto/）
+
+目標: 各事業 月50アポ以上、グループ全体 月200以上（`/autopilot/settings` で変更）。アポの月次カウントは `store.ts` の `createAppointment()` 経由のみ。
+
+- `store.ts` — 共通（設定・アポ・エージェント実行ログ `recordRun`・受信・架電ログ）。各エージェントはここ経由で状態を読み書きする。
+- AI社員＝エージェント: `scout.ts`（Web検索で実在候補を発掘）→ `analyzer.ts`（公式サイトで裏取り・連絡先・A/B/C）→ `crm.runTick()`（シーケンス下書き。メール無し＋フォーム有りは channel "form"、フォームは初回のみ）→ `writer.ts`（個別文面）→ `reviewer.ts` + `wr-checks.ts`（法令・ガードレール検査、自動承認）→ `sender.ts`（メール）/ `formsender.ts` + `form/`（Playwright＋インストール済み Edge/Chrome で問い合わせフォーム送信）→ `inbox.ts`（返信の意図判定→アポ登録・配信停止・失注）。
+- `pacing.ts` — 目標から1日の必要件数（発掘・初回接触・架電）を逆算し、根拠 `why[]` を返す。
+- `orchestrator.ts` — 1日1サイクル（受信 → 発掘・調査 → 下書き → 清書 → 検査 → 送信 → フォーム）。二重実行ロックあり。`scheduler.ts` を `src/instrumentation.ts` から起動（`AUTOPILOT_DISABLED=1` で停止）。
+- 安全装置: 実メールは `MAIL_MODE=live` かつ設定の「自動送信」ON のときだけ。フォームは `FORM_MODE=live` も必要。調査前（meta.verified="no"）・配信停止・営業お断り・CAPTCHA は送らない。人が編集した下書きはAIが上書きしない。
+- 画面: `/autopilot`（司令室）, `/autopilot/settings`, `/appointments`, `/inbox`, `/calls`, `/forms`。server actions は `src/app/auto-actions/`。
+- 構造化出力は `output_config.format`（forced tool_choice は新モデルで400になるため使わない）。`hasApiKey()` は見本値 `sk-ant-xxxx` を未設定扱い。
+

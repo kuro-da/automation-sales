@@ -36,6 +36,7 @@ import {
 
 import tokoton from "@/data/tokoton-leads.json";
 import { getMailConfig, sendMail, verifySmtp } from "@/lib/mailer";
+import { markPersonalized } from "@/lib/auto/wr-checks";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -75,6 +76,7 @@ export async function outboxStatusAction(form: FormData) {
 
 export async function saveOutboxAction(form: FormData) {
   updateOutboxText(str(form, "id"), str(form, "subject"), str(form, "body"));
+  markPersonalized(str(form, "id"), "template", "人が編集（ライターは上書きしない）");
   revalidatePath("/", "layout");
 }
 
@@ -118,6 +120,7 @@ export async function aiRewriteAction(form: FormData) {
     const m = text.match(/^件名[:：]\s*(.+)\n+([\s\S]*)$/);
     if (m) updateOutboxText(id, m[1].trim(), m[2].trim());
     else if (text) updateOutboxText(id, item.subject, text);
+    if (m || text) markPersonalized(id, "ai", "AI清書ボタン（人の操作）");
   } catch {
     /* 失敗時は元の文面を維持 */
   }

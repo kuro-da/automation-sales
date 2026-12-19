@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { getDb } from "../db";
 import { BUSINESSES, getBusiness } from "../businesses";
-import { getLead, logActivity, setStatus } from "../crm";
+import { countSentToday, getLead, logActivity, setStatus } from "../crm";
 
 /* ------------------------------- schema ------------------------------- */
 
@@ -15,6 +15,7 @@ let ready = false;
 export function autoDb() {
   const d = getDb();
   if (!ready) {
+    countSentToday("email"); // leads/outbox 等の CRM テーブルを先に用意（空DBで JOIN が落ちないように）
     d.exec(`
       CREATE TABLE IF NOT EXISTS auto_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS appointments (
@@ -145,7 +146,11 @@ export function createAppointment(input: {
   const lead = getLead(input.leadId);
   if (!lead) return null;
   const d = autoDb();
-  const dup = d.prepare("SELECT id FROM appointments WHERE lead_id=? AND status='scheduled'").get(input.leadId) as Row | undefined;
+  // 予定中、または直近30日に登録済み（実施済み・不在含む）のアポがあれば二重計上しない
+  const recent = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const dup = d
+    .prepare("SELECT id FROM appointments WHERE lead_id=? AND (status='scheduled' OR (status!='canceled' AND created_at>=?)) ORDER BY created_at DESC")
+    .get(input.leadId, recent) as Row | undefined;
   if (dup) return getAppointment(s(dup.id));
   const id = randomUUID();
   const now = input.at ?? new Date().toISOString();
@@ -193,7 +198,7 @@ export function countMonthAppointments(businessId?: string, now = new Date()): n
 
 /* ------------------------------ agent runs ------------------------------ */
 
-export type AgentName = "manager" | "scout" | "analyzer" | "writer" | "reviewer" | "sender" | "inbox" | "cycle";
+export type AgentName = "manager" | "scout" | "analyzer" | "writer" | "reviewer" | "sender" | "form" | "inbox" | "cycle";
 
 export interface AgentResult {
   ok: boolean;

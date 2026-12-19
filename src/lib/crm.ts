@@ -234,8 +234,10 @@ export function setUnsubscribed(leadId: string, v: boolean) {
 }
 
 export function countSentToday(channel: Channel): number {
-  const day = new Date().toISOString().slice(0, 10);
-  return Number((db().prepare("SELECT COUNT(*) AS c FROM outbox WHERE channel=? AND status='sent' AND substr(sent_at,1,10)=?").get(channel, day) as { c: number }).c);
+  // 日の区切りは JST 0時（UTCで比較すると 9時にリセットされてしまう）
+  const jst = new Date(Date.now() + 9 * 3_600_000);
+  const start = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate()) - 9 * 3_600_000).toISOString();
+  return Number((db().prepare("SELECT COUNT(*) AS c FROM outbox WHERE channel=? AND status='sent' AND sent_at>=?").get(channel, start) as { c: number }).c);
 }
 
 export function updateNotes(leadId: string, notes: string) {
@@ -295,7 +297,9 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
     const next = steps.find((st) => !existing.has(st.key) && base + st.dayOffset * DAY <= asOf.getTime());
     if (!next) continue;
 
-    const channel: Channel = next.channel === "call" ? "call" : biz.primaryChannel;
+    const channel: Channel = next.channel === "call" ? "call" : pickChannel(biz.primaryChannel, lead);
+    // フォームは初回ご案内の1回だけ（同じ会社のフォームへ繰り返し送らない）。それ以外の配信ステップは飛ばし、架電につなぐ。
+    const unreachable = channel === "form" && next.purpose !== "first_contact";
     // Stage C は他事業のフック商材をローテーション（C1,C2,C3 で別商材）
     let offer = undefined;
     if (next.stage === "C") {
@@ -307,12 +311,27 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
     const dueAt = new Date(base + next.dayOffset * DAY).toISOString();
     d.prepare(
       `INSERT INTO outbox (id, lead_id, step_key, stage, channel, offer_business_id, subject, body, status, due_at, created_at)
-       VALUES (?,?,?,?,?,?,?,?, 'draft', ?, ?)`,
-    ).run(randomUUID(), lead.id, next.key, next.stage, channel, offer?.id ?? null, draft.subject, draft.body, dueAt, asOf.toISOString());
-    logActivity(lead.id, `${next.key}「${next.label}」のドラフトを生成`, asOf.toISOString());
+       VALUES (?,?,?,?,?,?,?,?, ?, ?, ?)`,
+    ).run(randomUUID(), lead.id, next.key, next.stage, channel, offer?.id ?? null, draft.subject, draft.body, unreachable ? "skipped" : "draft", dueAt, asOf.toISOString());
+    logActivity(
+      lead.id,
+      unreachable ? `${next.key}「${next.label}」はメール未取得のためスキップ（フォーム送信は初回のみ）` : `${next.key}「${next.label}」のドラフトを生成`,
+      asOf.toISOString(),
+    );
     created++;
   }
   return { created, leads: active.length };
+}
+
+/**
+ * 配信チャネルの決定。メール主体の事業でメールが無く、問い合わせフォームが分かっていればフォーム。
+ * フォームが使えない（CAPTCHA・営業お断り等）と判定済みならメールのまま（レビューで止まり、架電で補う）。
+ */
+function pickChannel(primary: Channel, lead: Lead): Channel {
+  if (primary !== "email" || lead.email.trim()) return primary;
+  const form = String(lead.meta.contactForm ?? "").trim();
+  if (form && !lead.meta.formBlocked) return "form";
+  return primary;
 }
 
 function hash(str: string): number {

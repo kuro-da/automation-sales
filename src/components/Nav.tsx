@@ -19,6 +19,7 @@ const MAIN: { href: string; label: string; icon: ReactNode; match: (p: string) =
   { href: "/appointments", label: "アポ", icon: <Icon d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM9 16l2 2 4-4" />, match: (p) => p.startsWith("/appointments") },
   { href: "/inbox", label: "受信", icon: <Icon d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13l3.5 7v6a2 2 0 01-2 2H4a2 2 0 01-2-2v-6z" />, match: (p) => p.startsWith("/inbox") },
   { href: "/calls", label: "架電リスト", icon: <Icon d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z" />, match: (p) => p.startsWith("/calls") },
+  { href: "/forms", label: "フォーム送信", icon: <Icon d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5" />, match: (p) => p.startsWith("/forms") },
   { href: "/leads", label: "リード", icon: <Icon d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8" />, match: (p) => p.startsWith("/leads") },
   { href: "/outbox", label: "配信キュー", icon: <Icon d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />, match: (p) => p.startsWith("/outbox") },
   { href: "/automation", label: "自動化フロー", icon: <Icon d="M4 4h6v6H4zM14 14h6v6h-6zM10 7h4a3 3 0 013 3v4" />, match: (p) => p.startsWith("/automation") },

@@ -2,7 +2,7 @@
  * メディアブレイングループの事業定義。ポータル・自動営業フロー・ワールド画面の唯一の設定源。
  * 文面・フック商材・CTA・世界観はここを編集して調整する（コード側は事業IDを参照するだけ）。
  */
-export type Channel = "email" | "line" | "call";
+export type Channel = "email" | "line" | "call" | "form";
 
 /** 世界観（ポータルのゲーム選択画面と事業ワールドの見た目。いずれもオリジナルの演出） */
 export interface Theme {
@@ -31,7 +31,7 @@ export interface Business {
   hookPitch: string; // フックの一言訴求
   cta: string; // アポ／来店／体験などのゴール
   proof: string; // Stage B で共有する「安心材料」の型
-  primaryChannel: Exclude<Channel, "call">;
+  primaryChannel: Exclude<Channel, "call" | "form">;
   kpis: string[];
   sender: string; // 署名に使う送信者名
   guardrails: string[]; // 営業上の守るべきルール
@@ -309,4 +309,5 @@ export const CHANNEL_LABEL: Record<Channel, string> = {
   email: "メール",
   line: "LINE",
   call: "架電タスク",
+  form: "問い合わせフォーム",
 };

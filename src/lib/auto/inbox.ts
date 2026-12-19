@@ -5,6 +5,7 @@
  * 3) 意図に応じて動く: アポ登録＋確認返信ドラフト／質問への返信ドラフト／配信停止／失注／保留メモ
  * アポの計上は必ず store.ts の createAppointment() を通す。
  */
+import { markPersonalized } from "./wr-checks";
 import { randomUUID } from "node:crypto";
 import { generateStructured, hasApiKey } from "../anthropic";
 import { getBusiness } from "../businesses";
@@ -295,6 +296,10 @@ function stripQuoted(text: string): string {
     if (/^\s*>/.test(line)) continue;
     if (/^(On .+wrote:|.+(さん|様)が書きました|-{2,}\s*Original Message|-{2,}\s*元のメッセージ)/i.test(line.trim())) break;
     if (/^\d{4}[年/]\d{1,2}[月/]\d{1,2}日?.*(\d{1,2}:\d{2}).*<.+@.+>/.test(line.trim())) break;
+    // Outlook 形式の引用ヘッダ（差出人: / From: / 送信日時: ...）以降は元メール
+    if (/^(差出人|送信者|送信日時|From|Sent|Date)\s*[:：]/i.test(line.trim())) break;
+    // こちらが付けた配信停止の案内・フッタ以降は引用（「配信停止」の語で誤判定しない）
+    if (/^―{6,}$/.test(line.trim()) || /今後このようなご案内が不要な場合は/.test(line)) break;
     out.push(line);
   }
   return out.join("\n").trim();
@@ -387,7 +392,7 @@ function heuristic(subject: string, body: string): Classification {
 }
 
 async function classify(msg: InboundMessage, lead: Lead | null): Promise<Classification> {
-  if (!hasApiKey()) return heuristic(msg.subject, msg.body);
+  if (!hasApiKey()) return heuristic(msg.subject, stripQuoted(msg.body));
   const biz = lead ? getBusiness(lead.businessId) : undefined;
   const now = jstNow();
   const today = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}（${"日月火水木金土"[now.getUTCDay()]}）`;
@@ -417,7 +422,7 @@ async function classify(msg: InboundMessage, lead: Lead | null): Promise<Classif
         "",
         `件名: ${msg.subject}`,
         "本文:",
-        msg.body.slice(0, 6000),
+        stripQuoted(msg.body).slice(0, 6000),
       ].join("\n"),
       toolName: "classify_reply",
       toolDescription: "受信した返信の意図分類と返信下書きを記録する",
@@ -425,7 +430,8 @@ async function classify(msg: InboundMessage, lead: Lead | null): Promise<Classif
       maxTokens: 2000,
     });
     const intent = (INTENTS as string[]).includes(r.intent) ? (r.intent as InboundIntent) : "other";
-    const dt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(r.proposed_datetime ?? "") ? r.proposed_datetime.slice(0, 16) : null;
+    const raw = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(r.proposed_datetime ?? "") ? r.proposed_datetime.slice(0, 16) : null;
+    const dt = raw && validLocalDatetime(raw) ? raw : null;
     return {
       intent,
       confidence: Math.max(0, Math.min(1, Number(r.confidence) || 0)),
@@ -435,7 +441,7 @@ async function classify(msg: InboundMessage, lead: Lead | null): Promise<Classif
       replyBody: r.reply_body ?? "",
     };
   } catch {
-    return heuristic(msg.subject, msg.body);
+    return heuristic(msg.subject, stripQuoted(msg.body));
   }
 }
 
@@ -457,12 +463,12 @@ function templateReply(intent: InboundIntent, lead: Lead, proposedAt: string | n
       subject: re,
       body: `${to}\n\nご返信いただきありがとうございます。\n${
         proposedAt ? `${fmtJp(proposedAt)}にて承知いたしました。` : "日程につきまして、ご都合のよい日時をお知らせいただけますと幸いです。"
-      }\n当日は${biz?.cta ?? "お打ち合わせ"}として、30分ほどでご説明いたします。\nご不明点がございましたら、本メールにご返信ください。\n\n${sign}`,
+      }\n当日は${biz?.cta ?? "お打ち合わせ"}として、要点を短くご説明いたします。\nご不明点がございましたら、本メールにご返信ください。\n\n${sign}`,
     };
   }
   return {
     subject: re,
-    body: `${to}\n\nご返信いただきありがとうございます。\nお問い合わせの件、担当より詳しくご説明いたします。\n15〜30分ほどお時間をいただけましたら、資料をもとにご案内いたします。\nご都合のよい日時をいくつかお知らせいただけますでしょうか。\n\n${sign}`,
+    body: `${to}\n\nご返信いただきありがとうございます。\nお問い合わせの件、担当より詳しくご説明いたします。\n少しお時間をいただけましたら、資料をもとにご案内いたします。\nご都合のよい日時をいくつかお知らせいただけますでしょうか。\n\n${sign}`,
   };
 }
 
@@ -478,6 +484,7 @@ function insertReplyDraft(msg: InboundMessage, lead: Lead, subject: string, body
     )
     .run(id, lead.id, `R-${msg.id.slice(0, 8)}`, channel, subject.slice(0, 300), body, now, now);
   if (Number(res.changes) === 0) return null;
+  markPersonalized(id, "template", "返信ドラフト（ライターの清書対象外）");
   logActivity(lead.id, "返信への回答ドラフトを作成（配信キューで承認）", now);
   return id;
 }
@@ -491,11 +498,30 @@ function markHandled(id: string, c: Classification | null, action: string, reply
 }
 
 /** 1件を分類して行動する。戻り値は実施内容の日本語1行。 */
+/** "YYYY-MM-DDTHH:mm" が実在する日時か（13月・25時などを弾く） */
+function validLocalDatetime(v: string): boolean {
+  const [d, t] = v.split("T");
+  const [y, mo, da] = d.split("-").map(Number);
+  const [h, mi] = t.split(":").map(Number);
+  const x = new Date(Date.UTC(y, mo - 1, da, h, mi));
+  return x.getUTCFullYear() === y && x.getUTCMonth() === mo - 1 && x.getUTCDate() === da && x.getUTCHours() === h && x.getUTCMinutes() === mi;
+}
+
+/** アポ自動登録に必要な確信度（AI判定時）。下回るものは「質問」として人が確認する。 */
+const APPT_MIN_CONFIDENCE = 0.6;
+
 export async function processOne(id: string): Promise<{ intent: InboundIntent; action: string; appointment: boolean } | null> {
   const msg = getInbound(id);
   if (!msg) return null;
   const lead = msg.leadId ? getLead(msg.leadId) : null;
   const c = await classify(msg, lead);
+  // AI判定は確信度で、キーワード判定は具体的な日時が読み取れたかで、アポ自動登録の可否を決める
+  const byKeywords = /^キーワード判定/.test(c.summary ?? "");
+  const unsure = byKeywords ? !c.proposedAt : c.confidence > 0 && c.confidence < APPT_MIN_CONFIDENCE;
+  if (c.intent === "appointment_yes" && unsure) {
+    c.intent = "interested_question";
+    c.summary = `（アポか判断が曖昧なため要確認）${c.summary ?? ""}`;
+  }
   if (!lead) {
     const action = "リード未特定（画面で紐付けると再処理します）";
     markHandled(id, c, action);

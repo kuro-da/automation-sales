@@ -12,6 +12,7 @@ import { planFor, type Pace } from "./pacing";
 import { reviewDrafts } from "./reviewer";
 import { scoutLeads } from "./scout";
 import { sendApproved } from "./sender";
+import { sendForms } from "./formsender";
 import { activeBusinessIds, autoDb, businessName, getSettings, recordRun, type AgentResult } from "./store";
 import { personalizeDrafts } from "./writer";
 
@@ -126,6 +127,9 @@ export async function runDailyCycle(opts: { businessId?: string; dryRun?: boolea
       }
       if (opts.dryRun) return ok(plans.length, `計画のみ更新（${plans.length}事業）。発掘・配信は行っていません`);
 
+      // 受信の仕分けを送信より先に行う（配信停止・お断りを、その日の送信より前に反映する）
+      await step("inbox", "", () => processInbox({ limit: 50 }));
+
       // 2) 全体: 期日ドラフト生成（数回回してリードごとの遅れを取り戻す）
       await step("writer", "", async () => {
         let created = 0;
@@ -156,8 +160,9 @@ export async function runDailyCycle(opts: { businessId?: string; dryRun?: boolea
         await step("sender", "", () => sendApproved({ limit: budget }));
       }
 
-      // 4) 受信の仕分け（返信 → アポ化など）
-      await step("inbox", "", () => processInbox({ limit: 50 }));
+      // 3b) 問い合わせフォーム（メール未取得の会社への初回のみ）。autoSend・FORM_MODE・FORM_DAILY_LIMIT は sendForms 側で守る
+      if (settings.autoSend) await step("form", "", () => sendForms({ limit: Math.max(0, Number(process.env.FORM_DAILY_LIMIT ?? 30) || 0) }));
+
 
       const failed = steps.filter((s) => !s.ok);
       const scouted = steps.filter((s) => s.agent === "scout").reduce((a, s) => a + s.count, 0);
@@ -188,6 +193,13 @@ function jstDateHour(now: Date) {
  * オートパイロットONなら、JSTで1日1回、runHour 以降に1サイクル実行する。
  * 実行日は auto_settings に保存（再起動しても同じ日に二度走らない）。
  */
+/** 手動の全体実行も「今日の定時実行」として記録し、同じ日に二重で発掘・送信しないようにする。 */
+export function markTodayRun(now = new Date()) {
+  autoDb()
+    .prepare("INSERT INTO auto_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+    .run(LAST_RUN_KEY, jstDateHour(now).date);
+}
+
 export async function maybeRunScheduled(now = new Date()): Promise<CycleResult | null> {
   const settings = getSettings();
   if (!settings.autopilot) return null;

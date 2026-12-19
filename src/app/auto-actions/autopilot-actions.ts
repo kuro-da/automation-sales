@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { BUSINESSES } from "@/lib/businesses";
-import { cycleStatus, runDailyCycle } from "@/lib/auto/orchestrator";
+import { cycleStatus, runDailyCycle, markTodayRun } from "@/lib/auto/orchestrator";
 import { getSettings, saveSettings, type AutoSettings } from "@/lib/auto/store";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -23,6 +23,7 @@ export async function runCycleAction(form: FormData) {
   const dryRun = str(form, "dryRun") === "1";
   if (cycleStatus().running) back("/autopilot", "別のサイクルが実行中です。終わってから再度お試しください", false);
   const r = await runDailyCycle({ businessId, dryRun });
+  if (r.started && !dryRun && !businessId) markTodayRun();
   revalidatePath("/", "layout");
   back("/autopilot", r.summary, r.started && r.ok);
 }

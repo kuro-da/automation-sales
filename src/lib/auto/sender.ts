@@ -4,7 +4,8 @@
  * LINE は API 未連携のため手動（件数だけ数える）。
  */
 import { autoDb, getSettings, type AgentResult } from "./store";
-import { countSentToday, getLead, listOutbox, logActivity, setOutboxStatus } from "../crm";
+import { countSentToday, getLead, getOutboxItem, listOutbox, logActivity } from "../crm";
+import { getDb } from "../db";
 import { getMailConfig, sendMail } from "../mailer";
 import { hasPassingReview } from "./reviewer";
 import { checkLead, errMsg, sleep } from "./wr-checks";
@@ -23,7 +24,8 @@ export async function sendApproved(opts: { limit: number }): Promise<AgentResult
   // dry で一度処理した物は再処理しない（毎サイクル同じ物を空打ちしてログが膨らむのを防ぐ）
   autoDb().exec("CREATE TABLE IF NOT EXISTS sender_dryrun (outbox_id TEXT PRIMARY KEY, at TEXT NOT NULL)");
   const dried = new Set((autoDb().prepare("SELECT outbox_id FROM sender_dryrun").all() as { outbox_id: string }[]).map((r) => r.outbox_id));
-  const emails = approved.filter((i) => i.channel === "email" && i.dueAt <= now && !(cfg.mode === "dry" && dried.has(i.id)));
+  // dry / test は実送信しない（sent にならない）ので、一度処理した物は記録して再処理しない
+  const emails = approved.filter((i) => i.channel === "email" && i.dueAt <= now && !(cfg.mode !== "live" && dried.has(i.id)));
 
   let sent = 0,
     dry = 0,
@@ -53,21 +55,32 @@ export async function sendApproved(opts: { limit: number }): Promise<AgentResult
     }
 
     if (attempted > 0 && cfg.mode !== "dry") await sleep(GAP_MS);
+    // 待ち時間の間に人が送信・取り下げ・編集した可能性があるので、最新の状態で原子的に確保する
+    const cur = getOutboxItem(item.id);
+    if (!cur || cur.status !== "approved" || cur.subject !== item.subject || cur.body !== item.body) {
+      held++;
+      detail.push({ id: item.id, result: "保留: 送信直前に状態か文面が変わりました" });
+      continue;
+    }
+    const claimed = cfg.mode === "live" ? Number(getDb().prepare("UPDATE outbox SET status='sent', sent_at=? WHERE id=? AND status='approved'").run(new Date().toISOString(), item.id).changes) === 1 : true;
+    if (!claimed) continue;
     attempted++;
     try {
       const r = await sendMail({ to: lead.email, subject: item.subject, body: item.body });
       if (r.ok && r.sent) {
-        setOutboxStatus(item.id, "sent");
         sent++;
+        logActivity(lead.id, `${item.stepKey} を自動送信（email → ${lead.email}）`);
       } else {
+        if (cfg.mode === "live") getDb().prepare("UPDATE outbox SET status='approved', sent_at=NULL WHERE id=? AND status='sent'").run(item.id);
         if (r.ok) {
           dry++;
-          if (cfg.mode === "dry") autoDb().prepare("INSERT OR IGNORE INTO sender_dryrun (outbox_id, at) VALUES (?, ?)").run(item.id, now);
+          if (cfg.mode !== "live") autoDb().prepare("INSERT OR IGNORE INTO sender_dryrun (outbox_id, at) VALUES (?, ?)").run(item.id, now);
         } else failed++;
         logActivity(lead.id, `${item.stepKey}: ${r.message}`);
       }
       detail.push({ id: item.id, result: r.message });
     } catch (e) {
+      if (cfg.mode === "live") getDb().prepare("UPDATE outbox SET status='approved', sent_at=NULL WHERE id=? AND status='sent'").run(item.id);
       failed++;
       logActivity(lead.id, `${item.stepKey}: 自動送信エラー（${errMsg(e)}）`);
       detail.push({ id: item.id, result: `エラー: ${errMsg(e)}` });

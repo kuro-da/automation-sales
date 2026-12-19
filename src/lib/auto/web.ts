@@ -244,12 +244,24 @@ export async function fetchPage(url: string, timeoutMs = 12_000): Promise<PageIn
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      redirect: "follow",
-      signal: ctrl.signal,
-      headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", "accept-language": "ja,en;q=0.5" },
-    });
-    const finalUrl = res.url || url;
+    // リダイレクトは手で辿り、行き先ごとに公開URLか確認する（社内アドレスへの誘導を防ぐ）
+    let cur = url;
+    let res: Response | null = null;
+    for (let hop = 0; hop < 5; hop++) {
+      res = await fetch(cur, {
+        redirect: "manual",
+        signal: ctrl.signal,
+        headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", "accept-language": "ja,en;q=0.5" },
+      });
+      const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!loc) break;
+      const next = new URL(loc, cur).toString();
+      if (!isPublicHttpUrl(next)) return { ...empty, url: next, error: "公開URL以外へのリダイレクト" };
+      cur = next;
+      res = null;
+    }
+    if (!res) return { ...empty, url: cur, error: "リダイレクトが多すぎます" };
+    const finalUrl = cur;
     if (!res.ok) return { ...empty, url: finalUrl, status: res.status, error: `HTTP ${res.status}` };
     const ctype = res.headers.get("content-type") ?? "";
     if (ctype && !/html|text\/plain|xml/i.test(ctype)) return { ...empty, url: finalUrl, status: res.status, error: `非HTML (${ctype})` };

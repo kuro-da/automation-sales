@@ -6,7 +6,7 @@
 import type { AgentResult } from "./store";
 import { generateStructured, hasApiKey } from "../anthropic";
 import { getBusiness, type Business } from "../businesses";
-import { getLead, listOutbox, logActivity, setOutboxStatus, updateOutboxText, type Lead, type OutboxItem } from "../crm";
+import { getLead, listOutbox, logActivity, setOutboxStatus, updateOutboxText, type Lead, type OutboxItem, getOutboxItem } from "../crm";
 import { SEQUENCE } from "../sequences";
 import {
   checkLead,
@@ -95,7 +95,13 @@ function buildPrompt(item: OutboxItem, lead: Lead, b: Business, offer: Business 
   const banned = unverifiedLabels(b, offer);
   return [
     `# 書く文面`,
-    `- チャネル: ${item.channel === "line" ? "LINE（短文・件名は見出し程度）" : "メール"}`,
+    `- チャネル: ${
+      item.channel === "line"
+        ? "LINE（短文・件名は見出し程度）"
+        : item.channel === "form"
+          ? "相手企業サイトの問い合わせフォーム（件名欄に入る短い件名＋本文。冒頭で営業のご連絡であることを明示し、不要なら返信不要と添える）"
+          : "メール"
+    }`,
     `- ステップ: ${item.stepKey}（${step?.label ?? ""}）`,
     `- 目的: ${PURPOSE_GUIDE[purpose] ?? ""}`,
     "",
@@ -144,7 +150,9 @@ function assemble(item: OutboxItem, lead: Lead, b: Business, out: WriterOutput):
 export async function personalizeDrafts(opts: { businessId?: string; limit: number }): Promise<AgentResult> {
   const limit = Math.max(0, Math.floor(opts.limit || 0));
   const candidates = listOutbox({ status: "draft" })
-    .filter((i) => i.channel === "email" || i.channel === "line")
+    .filter((i) => i.channel === "email" || i.channel === "line" || i.channel === "form")
+    // 返信ドラフト（R-）・再架電（CB-）など、シーケンス外の項目は清書しない
+    .filter((i) => SEQUENCE.some((s) => s.key === i.stepKey))
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
     .filter((i) => !getPersonalized(i.id));
 
@@ -208,6 +216,14 @@ export async function personalizeDrafts(opts: { businessId?: string; limit: numb
         markPersonalized(item.id, "error", `AI文面が検証NGのためテンプレ維持: ${issues.join(" / ")}`);
         failed++;
         detail.push({ id: item.id, company: lead.company, result: `検証NG: ${issues.join(" / ")}` });
+        continue;
+      }
+      // AI呼び出し中に人が編集・承認した場合は上書きしない
+      const cur = getOutboxItem(item.id);
+      if (!cur || cur.status !== "draft" || cur.subject !== item.subject || cur.body !== item.body) {
+        markPersonalized(item.id, "template", "清書中に人が変更したため上書きせず");
+        kept++;
+        detail.push({ id: item.id, company: lead.company, result: "人の変更を優先" });
         continue;
       }
       updateOutboxText(item.id, next.subject, next.body);

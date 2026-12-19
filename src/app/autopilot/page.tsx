@@ -23,13 +23,14 @@ const STAFF_AGENTS: Record<Staff["id"], { agents: AgentName[]; job: string }> = 
   planner: { agents: ["inbox"], job: "返信の仕分けと次の一手" },
   writer: { agents: ["writer"], job: "ドラフト生成・個別化" },
   manager: { agents: ["manager"], job: "目標からの逆算・日次計画" },
-  reviewer: { agents: ["reviewer", "sender"], job: "送信前チェック・送信" },
+  reviewer: { agents: ["reviewer", "sender", "form"], job: "送信前チェック・送信" },
 };
 
 const AGENT_LABEL: Record<AgentName, string> = {
   manager: "計画",
   scout: "発掘",
   analyzer: "調査",
+  form: "フォーム送信",
   writer: "文面",
   reviewer: "確認",
   sender: "送信",

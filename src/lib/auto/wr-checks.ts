@@ -157,8 +157,13 @@ export function checkLead(item: OutboxItem, lead: Lead | null, business: Busines
   if (lead.meta.verified === "invalid") block.push("リードが無効（実在しない・連絡先違い）と判定されています");
   if (item.channel === "email" && !lead.email.trim()) block.push("メールアドレスが未登録です");
   if (item.channel === "email" && lead.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email.trim())) block.push("メールアドレスの形式が不正です");
+  if (item.channel === "form") {
+    if (!String(lead.meta.contactForm ?? "").trim()) block.push("問い合わせフォームのURLが未登録です");
+    if (lead.meta.formBlocked) block.push(`フォーム送信できません（${lead.meta.formBlocked}）`);
+  }
   if (item.channel === "line" && !lead.lineId.trim()) fix.push("LINE ID が未登録です（手動送信先を確認）");
-  if (business && requiresVerified(business) && lead.meta.verified === "no") fix.push("公式確認前のリードです（実在・連絡先を確認してから承認）");
+  // 調査（カテネコ）が済んでいない候補は、事業を問わず自動では通さない
+  if (lead.meta.verified === "no") fix.push("公式確認前のリードです（調査完了後に再レビュー、または人が確認して承認）");
   if (item.offerBusinessId) {
     const offer = getBusiness(item.offerBusinessId);
     if (!offer) block.push("提案先の事業定義が見つかりません");
@@ -185,7 +190,7 @@ export function checkText(item: OutboxItem, subject: string, body: string, lead:
   const unknown = [...new Set(numbers(all))].filter((n) => !src.has(n));
   if (unknown.length) issues.push(`根拠のない数字があります（${unknown.slice(0, 5).join(", ")}）`);
 
-  if (item.channel === "email") {
+  if (item.channel === "email" || item.channel === "form") {
     const L = LIMITS.email;
     if (!subject.trim()) issues.push("件名がありません");
     else if (subject.length > L.subjectMax) issues.push(`件名が長すぎます（${subject.length}字 > ${L.subjectMax}字）`);

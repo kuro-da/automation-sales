@@ -82,9 +82,13 @@ export async function logCallAction(form: FormData) {
   const outboxId = str(form, "outboxId");
   const item = getOutboxItem(outboxId);
   const outcome = str(form, "outcome") as CallOutcome;
-  if (!item || !(outcome in CALL_OUTCOME_LABEL)) go("/calls", "架電タスクが見つかりません");
-  const note = str(form, "note");
-  const at = str(form, "scheduledAt") || null;
+  if (!item || !Object.hasOwn(CALL_OUTCOME_LABEL, outcome)) go("/calls", "架電タスクが見つかりません");
+  if (item!.channel !== "call") go("/calls", "架電タスクではありません");
+  if (item!.status === "sent" || item!.status === "skipped") go("/calls", "この架電は記録済みです（二重送信を防止）");
+  const note = str(form, "note").slice(0, 1000);
+  const rawAt = str(form, "scheduledAt");
+  if (rawAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(rawAt)) go("/calls", "日時の形式が正しくありません");
+  const at = rawAt || null;
   logCall(item!.leadId, outcome, note, outcome === "appointment" ? at : null);
   setOutboxStatus(outboxId, "sent");
   let extra = "";

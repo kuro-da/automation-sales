@@ -79,6 +79,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <BizBadge id={lead.businessId} />
                 {lead.meta.rank && <span className="rounded bg-slate-900 px-2 py-0.5 font-black text-white">RANK {lead.meta.rank}</span>}
+                {lead.meta.formBlocked && <span className="rounded bg-amber-100 px-2 py-0.5 font-bold text-amber-800">フォーム不可 → 架電: {String(lead.meta.formBlocked)}</span>}
                 <span className="font-mono text-slate-500">{item.stepKey}</span>
                 {item.status === "approved" && <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">承認済み</span>}
                 {lead.meta.verified === "no" && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-700">公式確認前</span>}

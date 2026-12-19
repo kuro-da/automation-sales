@@ -225,11 +225,27 @@ export async function reviewDrafts(opts: { businessId?: string; limit: number })
       if (getReviewHash(i.id) !== textHash(i.subject, i.body)) return true;
       // 要修正・送信不可はリード側（確認済み・メール登録など）が変わり得るので半日ごとに見直す
       const r = getReview(i.id);
-      return !!r && r.verdict !== "pass" && Date.now() - Date.parse(r.reviewedAt) > RECHECK_MS;
+      if (!r || r.verdict === "pass") return false;
+      // 調査（確認済み化）がレビュー後に行われたら、すぐ見直す
+      const verifiedAt = String(getLead(i.leadId)?.meta.verifiedAt ?? "");
+      if (verifiedAt && verifiedAt > r.reviewedAt) return true;
+      return Date.now() - Date.parse(r.reviewedAt) > RECHECK_MS;
     })
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 
   const tally = { pass: 0, fix: 0, block: 0, approved: 0, waiting: 0, calls: 0 };
+
+  // 自動承認を後からONにした場合: 既に合格している下書きは、AIを呼び直さずに承認する
+  if (settings.autoApprove) {
+    for (const item of listOutbox({ status: "draft" })) {
+      if (item.channel === "call" || !hasPassingReview(item)) continue;
+      const lead = getLead(item.leadId);
+      if (opts.businessId && lead?.businessId !== opts.businessId) continue;
+      if (lead && checkLead(item, lead, getBusiness(lead.businessId)).block.length) continue;
+      setOutboxStatus(item.id, "approved");
+      tally.approved++;
+    }
+  }
   const detail: { id: string; verdict: ReviewVerdict; score: number; issues: string[] }[] = [];
   let n = 0;
 
