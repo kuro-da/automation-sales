@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageHeader, BizBadge } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { BUSINESSES } from "@/lib/businesses";
-import { listOutbox } from "@/lib/crm";
+import { countOutbox } from "@/lib/crm";
 import { FORM_STATUS_LABEL, countFormsTodayByStatus, formConfig, getSenderProfile, listFormSubmissions, type FormStatus } from "@/lib/auto/formsender";
 import { retryFormAction, sendFormsAction } from "@/app/auto-actions/form-actions";
 import { InspectPanel } from "./InspectPanel";
@@ -24,8 +24,8 @@ export default async function FormsPage({ searchParams }: { searchParams: Promis
   const { msg } = await searchParams;
   const cfg = formConfig();
   const today = countFormsTodayByStatus();
-  const subs = listFormSubmissions(100);
-  const queued = listOutbox({ status: "approved" }).filter((i) => (i.channel as string) === "form").length;
+  const subs = listFormSubmissions(50); // 直近50件（描画を軽く）
+  const queued = countOutbox({ status: "approved", channel: "form" }); // 全件を読まず SQL で数える
   const bizMissing = BUSINESSES.filter((b) => !b.draft)
     .map((b) => ({ b, missing: getSenderProfile(b.id).missing }))
     .filter((x) => x.missing.length);

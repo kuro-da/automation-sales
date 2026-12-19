@@ -23,7 +23,7 @@ import {
   setUnsubscribed,
   countSentToday,
   updateOutboxText,
-  listLeads,
+  countLeads,
   importTokotonLeads,
   saveCharacter,
   listCharacters,
@@ -98,7 +98,7 @@ export async function runTickAction(form: FormData) {
 
 export async function seedDemoAction() {
   await requireUser();
-  if (listLeads().length === 0) seedDemo();
+  if (countLeads() === 0) seedDemo();
   importTokotonLeads(tokoton);
   revalidatePath("/", "layout");
 }

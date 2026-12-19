@@ -59,7 +59,6 @@ export function OutboxCard({ item, lead, showLead, back = "/outbox" }: { item: O
 
       {editable && (
         <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-          {item.status === "draft" && <Act id={item.id} status="approved" label="承認" primary />}
           {item.status === "approved" && item.channel === "email" && (
             <form action={sendEmailAction}>
               <input type="hidden" name="id" value={item.id} />
@@ -67,8 +66,13 @@ export function OutboxCard({ item, lead, showLead, back = "/outbox" }: { item: O
               <button className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700">✉ 自社メールで送信</button>
             </form>
           )}
-          <Act id={item.id} status="sent" label={item.channel === "call" ? "架電した（記録）" : "送信した（記録）"} />
-          <Act id={item.id} status="skipped" label="取り下げ" />
+          {/* 状態の変更は1つのフォームにまとめ、押したボタンの status を送る（一覧で要素数を減らして描画を軽くする） */}
+          <form action={outboxStatusAction} className="contents">
+            <input type="hidden" name="id" value={item.id} />
+            {item.status === "draft" && <Act status="approved" label="承認" primary />}
+            <Act status="sent" label={item.channel === "call" ? "架電した（記録）" : "送信した（記録）"} />
+            <Act status="skipped" label="取り下げ" />
+          </form>
           {ai && (
             <form action={aiRewriteAction} className="ml-auto">
               <input type="hidden" name="id" value={item.id} />
@@ -81,14 +85,14 @@ export function OutboxCard({ item, lead, showLead, back = "/outbox" }: { item: O
   );
 }
 
-function Act({ id, status, label, primary }: { id: string; status: string; label: string; primary?: boolean }) {
+function Act({ status, label, primary }: { status: string; label: string; primary?: boolean }) {
   return (
-    <form action={outboxStatusAction}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status} />
-      <button className={`rounded-md px-3 py-1 text-xs font-semibold ${primary ? "bg-brand-600 text-white hover:bg-brand-700" : "border border-slate-300 text-slate-700 hover:bg-slate-50"}`}>
-        {label}
-      </button>
-    </form>
+    <button
+      name="status"
+      value={status}
+      className={`rounded-md px-3 py-1 text-xs font-semibold ${primary ? "bg-brand-600 text-white hover:bg-brand-700" : "border border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+    >
+      {label}
+    </button>
   );
 }

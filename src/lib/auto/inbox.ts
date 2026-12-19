@@ -10,7 +10,7 @@ import { markPersonalized } from "./wr-checks";
 import { randomUUID } from "node:crypto";
 import { generateStructured, hasApiKey } from "../anthropic";
 import { getBusiness } from "../businesses";
-import { getLead, listLeads, logActivity, setStatus, setUnsubscribed, type Lead } from "../crm";
+import { getLead, leadLabel, listLeads, logActivity, setStatus, setUnsubscribed, type Lead } from "../crm";
 import { autoDb, createAppointment, type AgentResult } from "./store";
 
 /* ------------------------------- types ------------------------------- */
@@ -105,10 +105,10 @@ const toMsg = (r: Row): InboundMessage => ({
   createdAt: s(r.created_at),
 });
 
-export function listInbound(opts: { limit?: number; onlyUnhandled?: boolean } = {}): InboundMessage[] {
+export function listInbound(opts: { limit?: number; offset?: number; onlyUnhandled?: boolean } = {}): InboundMessage[] {
   const sql = `SELECT m.*, l.company FROM inbound_messages m LEFT JOIN leads l ON l.id=m.lead_id ${
     opts.onlyUnhandled ? "WHERE m.handled=0" : ""
-  } ORDER BY m.received_at DESC LIMIT ${Math.max(1, Math.min(500, opts.limit ?? 100))}`;
+  } ORDER BY m.received_at DESC LIMIT ${Math.max(1, Math.min(500, opts.limit ?? 100))} OFFSET ${Math.max(0, Math.floor(opts.offset ?? 0))}`;
   return (db().prepare(sql).all() as Row[]).map(toMsg);
 }
 
@@ -684,10 +684,9 @@ export function todayCallStats(): { total: number; byOutcome: Record<string, num
   return { total, byOutcome };
 }
 
-/** リード選択用（会社名順）。 */
+/** リード選択用（会社名順）。全件を返すので、画面では searchLeadOptions（/api/leads/search）を使う。 */
 export function leadOptions(): { id: string; label: string; businessId: string }[] {
-  return listLeads()
-    .filter((l) => l.stage !== "done")
-    .map((l) => ({ id: l.id, label: `${l.company}${l.contactName ? ` ${l.contactName}` : ""}${l.email ? ` <${l.email}>` : ""}`, businessId: l.businessId }))
+  return listLeads({ excludeDone: true })
+    .map((l) => ({ id: l.id, label: leadLabel(l), businessId: l.businessId }))
     .sort((a, b) => a.label.localeCompare(b.label, "ja"));
 }

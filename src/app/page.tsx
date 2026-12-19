@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { allWorlds } from "@/lib/worlds";
-import { getWorldStats, listWorldArtVersions } from "@/lib/crm";
+import { getAllWorldStats, listWorldArtVersions, worldStatsOf } from "@/lib/crm";
 import { STAFF } from "@/lib/staff";
 import { worldBackground, worldFont } from "@/lib/worldArt";
 import { WorldIllustration } from "@/components/WorldIllustration";
@@ -9,7 +9,9 @@ import { WorldIllustration } from "@/components/WorldIllustration";
 export const dynamic = "force-dynamic";
 
 export default function WorldSelectPage() {
-  const total = getWorldStats();
+  // 性能: 全ワールドの集計を1回でまとめて（ワールドごとに同じ集計を繰り返さない）
+  const all = getAllWorldStats();
+  const total = all.total;
   const art = listWorldArtVersions();
 
   return (
@@ -50,7 +52,7 @@ export default function WorldSelectPage() {
       <section className="relative mx-auto grid max-w-7xl gap-5 px-5 pb-16 pt-6 sm:grid-cols-2 sm:px-8 lg:grid-cols-3">
         {allWorlds().map((b, i) => {
           const t = b.theme;
-          const s = getWorldStats(b.id);
+          const s = worldStatsOf(all, b.id);
           const style = { ...worldBackground(t), "--acc": t.accent } as CSSProperties;
           return (
             <Link

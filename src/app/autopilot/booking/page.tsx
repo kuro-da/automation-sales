@@ -18,7 +18,7 @@ export default async function BookingAdminPage({ searchParams }: { searchParams:
   const r = getRules(b.id);
   const weeks = groupByWeek(availableSlots(b.id, { rules: r }));
   const bookings = listBookings({ limit: 100 });
-  const leads = listLeads({ businessId: b.id }).slice(0, 300);
+  const leads = listLeads({ businessId: b.id, limit: 300 }) // 全件を読んでから切らない;
   const num = "w-20 rounded-lg border border-slate-300 px-2 py-1";
 
   return (

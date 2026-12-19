@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getWorld } from "@/lib/worlds";
-import { getWorldStats, listBusinessActivities, listLeads, listOutbox } from "@/lib/crm";
+import { countLeads, countOutbox, getWorldStats, leadBreakdown, listActiveDeals, listBusinessActivities, listLeads } from "@/lib/crm";
 import { buildMeeting } from "@/lib/meeting";
 import { buildTeam } from "@/lib/team";
 import { Flash } from "@/components/Flash";
@@ -18,29 +18,30 @@ export default async function WorldOfficePage({ params, searchParams }: { params
   if (!b) notFound();
   const t = b.theme;
   const s = getWorldStats(id);
-  const leads = listLeads({ businessId: id });
-  const ids = new Set(leads.map((l) => l.id));
-  const items = listOutbox().filter((o) => ids.has(o.leadId));
+  // 性能: 件数は SQL で数え、リードは表示に使う分だけ読む（全リード・全配信を読み込まない）
+  const lb = leadBreakdown({ businessId: id });
   const acts = listBusinessActivities(id, 7);
 
-  const a = leads.filter((l) => l.stage === "A").length;
-  const bb = leads.filter((l) => l.stage === "B").length;
-  const c = leads.filter((l) => l.stage === "C").length;
-  const stalledB = leads.filter((l) => l.stage === "B" && Date.now() - new Date(l.stageEnteredAt).getTime() > 14 * 86_400_000).length;
+  const a = lb.A;
+  const bb = lb.B;
+  const c = lb.C;
+  const stalledB = countLeads({ businessId: id, stage: "B", stageEnteredBefore: new Date(Date.now() - 14 * 86_400_000).toISOString() });
   const script = buildMeeting(b, s, { a, b: bb, c, stalledB });
 
   const team = buildTeam(b, script.working, script.meeting);
-  const dealCount = leads.filter((l) => l.stage === "B" || l.status === "won").length;
-  const proposals = items.length;
-  const rankA = leads.filter((l) => l.meta.rank === "A").length || leads.length;
-  const pct = Math.min(100, Math.round(((Math.min(leads.length, 50) / 50 + dealCount / 10 + Math.min(proposals, 5) / 5 + Math.min(s.drafts, 5) / 5) / 4) * 100));
+  const leadCount = lb.total;
+  const dealCount = lb.deals;
+  const proposals = countOutbox({ businessId: id });
+  const rankA = lb.rankA || leadCount;
+  const leadNames = listLeads({ businessId: id, limit: 30 }).map((l) => l.company); // セリフ用（新しい順に30件で十分）
+  const pct = Math.min(100, Math.round(((Math.min(leadCount, 50) / 50 + dealCount / 10 + Math.min(proposals, 5) / 5 + Math.min(s.drafts, 5) / 5) / 4) * 100));
   const goals = [
-    { label: "新規リード 50件", done: leads.length >= 50 },
+    { label: "新規リード 50件", done: leadCount >= 50 },
     { label: "商談化 10件", done: dealCount >= 10 },
     { label: "提案書 5件", done: proposals >= 5 },
     { label: "受注 3件", done: s.won >= 3 },
   ];
-  const active = leads.filter((l) => l.stage === "B" || items.some((o) => o.leadId === l.id)).slice(0, 6);
+  const active = listActiveDeals(id, 6);
 
   return (
     <div className="space-y-5">
@@ -48,7 +49,7 @@ export default async function WorldOfficePage({ params, searchParams }: { params
 
       <OfficeFloor
         members={team}
-        leadNames={leads.map((l) => l.company)}
+        leadNames={leadNames}
         goals={goals}
         agenda={script.agenda}
         hud={{ rank: s.rank, level: s.level, xp: s.xp, xpNext: s.level * 40, progress: s.levelProgress, streak: s.streak, power: s.xp * 20 + s.level * 100 }}
@@ -77,7 +78,7 @@ export default async function WorldOfficePage({ params, searchParams }: { params
             </div>
             <dl className="flex-1 space-y-1.5 text-sm">
               {[
-                ["新規リード", `${leads.length} / 50`],
+                ["新規リード", `${leadCount} / 50`],
                 ["商談化", `${dealCount} / 10`],
                 ["提案書", `${Math.min(proposals, 5)} / 5`],
                 ["確認待ち", `${s.drafts}件`],

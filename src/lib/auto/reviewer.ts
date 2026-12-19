@@ -214,17 +214,51 @@ export async function reviewOne(item: OutboxItem, useAi = hasApiKey()): Promise<
 
 const RECHECK_MS = 12 * 3_600_000;
 
+/** 未送信（draft/approved）アイテムのレビュー結果とレビュー時の文面ハッシュをまとめて読む（getReview / getReviewHash と同じ値）。 */
+function savedReviews(): { hash: Map<string, string>; review: Map<string, Pick<OutboxReview, "verdict" | "issues" | "reviewedAt">> } {
+  wrDb();
+  const d = autoDb();
+  const hash = new Map<string, string>();
+  for (const r of d
+    .prepare("SELECT h.outbox_id, h.hash FROM wr_review_hash h JOIN outbox o ON o.id = h.outbox_id WHERE o.status IN ('draft','approved')")
+    .all() as { outbox_id: string; hash: string }[])
+    hash.set(r.outbox_id, r.hash);
+  const review = new Map<string, Pick<OutboxReview, "verdict" | "issues" | "reviewedAt">>();
+  for (const r of d
+    .prepare(
+      "SELECT r.outbox_id, r.verdict, r.issues, r.reviewed_at FROM outbox_reviews r JOIN outbox o ON o.id = r.outbox_id WHERE o.status IN ('draft','approved')",
+    )
+    .all() as { outbox_id: string; verdict: string; issues: string; reviewed_at: string }[]) {
+    let issues: string[] = [];
+    try {
+      const v = JSON.parse(r.issues);
+      if (Array.isArray(v)) issues = v.map(String);
+    } catch {
+      /* 壊れた JSON は空扱い */
+    }
+    review.set(r.outbox_id, {
+      verdict: (["pass", "fix", "block"].includes(r.verdict) ? r.verdict : "fix") as ReviewVerdict,
+      issues,
+      reviewedAt: r.reviewed_at,
+    });
+  }
+  return { hash, review };
+}
+
 export async function reviewDrafts(opts: { businessId?: string; limit: number }): Promise<AgentResult> {
   const limit = Math.max(0, Math.floor(opts.limit || 0));
   const settings = getSettings();
   const useAi = hasApiKey();
 
   // draft に加え、人が承認したがレビューが無い／文面が変わった approved も対象（送信前の安全確認のため）
-  const pool = [...listOutbox({ status: "draft" }), ...listOutbox({ status: "approved" })]
+  // 性能: レビュー結果とハッシュは対象ぶんをまとめて1回で読む（アイテムごとに3〜4回 SELECT していた）
+  const cand = [...listOutbox({ status: "draft" }), ...listOutbox({ status: "approved" })];
+  const saved = savedReviews();
+  const pool = cand
     .filter((i) => {
-      if (getReviewHash(i.id) !== textHash(i.subject, i.body)) return true;
+      if ((saved.hash.get(i.id) ?? null) !== textHash(i.subject, i.body)) return true;
       // 要修正・送信不可はリード側（確認済み・メール登録など）が変わり得るので半日ごとに見直す
-      const r = getReview(i.id);
+      const r = saved.review.get(i.id) ?? null;
       if (!r || r.verdict === "pass") return false;
       // LINE 未連携で止まっていた下書きは、友だち連携された時点ですぐ見直す
       if (i.channel === "line" && r.issues.some((x) => /LINE ID/.test(x)) && (getLead(i.leadId)?.lineId ?? "").trim()) return true;
@@ -233,7 +267,7 @@ export async function reviewDrafts(opts: { businessId?: string; limit: number })
       if (verifiedAt && verifiedAt > r.reviewedAt) return true;
       return Date.now() - Date.parse(r.reviewedAt) > RECHECK_MS;
     })
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+    .sort((a, b) => (a.dueAt < b.dueAt ? -1 : a.dueAt > b.dueAt ? 1 : 0)); // ISO 時刻は単純比較で同じ順
 
   const tally = { pass: 0, fix: 0, block: 0, approved: 0, waiting: 0, calls: 0 };
 

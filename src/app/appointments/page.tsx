@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { BUSINESSES } from "@/lib/businesses";
-import { countMonthAppointments, getSettings, listAppointments, monthStartJst, type AppointmentStatus } from "@/lib/auto/store";
-import { leadOptions } from "@/lib/auto/inbox";
-import { needsResult } from "@/lib/auto/reminders";
+import { countAppointments, countMonthAppointmentsByBusiness, getSettings, listAppointments, monthStartJst, type AppointmentStatus } from "@/lib/auto/store";
+import { resultDueSet } from "@/lib/auto/reminders";
 import { BizBadge, PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
+import { LeadPicker } from "@/components/LeadPicker";
+import { Pager, pageParam } from "@/components/Pager";
 import { appointmentStatusAction, manualAppointmentAction } from "../auto-actions/inbox-actions";
 
 export const dynamic = "force-dynamic";
@@ -36,15 +37,24 @@ function monthProgress(): number {
   return Math.min(1, (now - start) / (days * 86_400_000));
 }
 
-export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<{ msg?: string; all?: string; biz?: string }> }) {
-  const { msg, all, biz } = await searchParams;
+const PER_PAGE = 50;
+
+export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<{ msg?: string; all?: string; biz?: string; page?: string }> }) {
+  const { msg, all, biz, page: rawPage } = await searchParams;
   const settings = getSettings();
   const bizList = BUSINESSES.filter((b) => !b.draft);
-  const groupCount = countMonthAppointments();
+  // 性能: 事業ごとの今月のアポ数は1回の GROUP BY で数える
+  const monthByBiz = countMonthAppointmentsByBusiness();
+  const groupCount = Object.values(monthByBiz).reduce((a, n) => a + n, 0);
   const groupTarget = settings.groupMonthlyTarget;
   const pace = monthProgress();
-  const appts = listAppointments({ since: all ? undefined : monthStartJst(), businessId: biz || undefined, limit: 300 });
-  const leads = leadOptions();
+  // 一覧は1ページ分だけ読み、「結果を記録」待ちはまとめて判定する
+  const filter = { since: all ? undefined : monthStartJst(), businessId: biz || undefined };
+  const total = countAppointments(filter);
+  const { page, offset } = pageParam(rawPage, total, PER_PAGE);
+  const appts = listAppointments({ ...filter, limit: PER_PAGE, offset });
+  const resultDue = resultDueSet(appts.filter((a) => a.status === "scheduled").map((a) => a.id));
+  const params = { all: all ? "1" : undefined, biz: biz || undefined };
 
   return (
     <div className="space-y-6">
@@ -75,7 +85,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
           {bizList.map((b) => {
             const t = settings.targets[b.id];
             const target = t?.monthlyAppointments ?? 50;
-            const n = countMonthAppointments(b.id);
+            const n = monthByBiz[b.id] ?? 0;
             const behind = n < target * pace;
             return (
               <Link key={b.id} href={`/appointments?biz=${b.id}`} className="rounded-2xl border border-slate-200 p-4 hover:bg-slate-50">
@@ -105,14 +115,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
         <form action={manualAppointmentAction} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr] sm:items-end">
           <label className="text-xs text-slate-500">
             リード
-            <select name="leadId" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800">
-              <option value="">選択してください</option>
-              {leads.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
+            <LeadPicker required className="mt-1" />
           </label>
           <label className="text-xs text-slate-500">
             日時
@@ -135,7 +138,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-          <h2 className="mr-2 text-sm font-bold text-slate-800">アポ一覧（{appts.length}）</h2>
+          <h2 className="mr-2 text-sm font-bold text-slate-800">アポ一覧（{total}）</h2>
           <Link href="/appointments" className={`rounded-full px-3 py-1 ${!all && !biz ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>
             今月
           </Link>
@@ -148,6 +151,9 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
           <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">該当するアポはまだありません。</p>
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="px-4 pt-3">
+              <Pager basePath="/appointments" params={params} page={page} perPage={PER_PAGE} total={total} />
+            </div>
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
@@ -175,27 +181,33 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                     <td className="px-4 py-2.5 text-xs text-slate-700">{a.scheduledAt ? a.scheduledAt.slice(0, 16).replace("T", " ") : "未定"}</td>
                     <td className="px-4 py-2.5">
                       <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${STATUS_CLS[a.status]}`}>{STATUS_JA[a.status]}</span>
-                      {a.status === "scheduled" && needsResult(a.id) && <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">結果を記録</span>}
+                      {a.status === "scheduled" && resultDue.has(a.id) && <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">結果を記録</span>}
                     </td>
                     <td className="px-4 py-2.5">
-                      <div className="flex flex-wrap gap-1">
+                      {/* 1行1フォーム（押したボタンの status を送る） */}
+                      <form action={appointmentStatusAction} className="flex flex-wrap gap-1">
+                        <input type="hidden" name="id" value={a.id} />
                         {(["done", "no_show", "canceled", "scheduled"] as AppointmentStatus[])
                           .filter((st) => st !== a.status)
                           .map((st) => (
-                            <form key={st} action={appointmentStatusAction}>
-                              <input type="hidden" name="id" value={a.id} />
-                              <input type="hidden" name="status" value={st} />
-                              <button className="rounded-md border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
-                                {st === "scheduled" ? "予定に戻す" : STATUS_JA[st]}
-                              </button>
-                            </form>
+                            <button
+                              key={st}
+                              name="status"
+                              value={st}
+                              className="rounded-md border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              {st === "scheduled" ? "予定に戻す" : STATUS_JA[st]}
+                            </button>
                           ))}
-                      </div>
+                      </form>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            <div className="px-4 pb-3">
+              <Pager basePath="/appointments" params={params} page={page} perPage={PER_PAGE} total={total} />
+            </div>
           </div>
         )}
       </section>

@@ -4,7 +4,7 @@
  */
 import { hasApiKey } from "../anthropic";
 import { getMailConfig, missingConfig } from "../mailer";
-import { listLeads } from "../crm";
+import { leadBreakdown } from "../crm";
 import { imapConfigured } from "./inbox";
 import { formConfig } from "./formsender";
 import { lineConfig } from "./line";
@@ -29,8 +29,8 @@ export function readiness(): { checks: ReadinessCheck[]; ready: boolean; todo: n
   const footer = mail.footer.join(" ");
   const footerPlaceholder = !footer.trim() || /000-0000|住所をここに/.test(footer);
   const active = activeBusinessIds(s);
-  const leads = listLeads();
-  const verified = leads.filter((l) => l.meta.verified === "yes").length;
+  const leadCounts = leadBreakdown(); // 全リードを読み込まず SQL で数える
+  const verified = leadCounts.verified;
 
   const checks: ReadinessCheck[] = [
     {
@@ -98,7 +98,7 @@ export function readiness(): { checks: ReadinessCheck[]; ready: boolean; todo: n
       key: "leads",
       label: "確認済みの候補",
       level: verified >= 20 ? "ok" : "warn",
-      detail: `確認済み ${verified}件 / 全 ${leads.length}件（発掘・調査はサイクル実行で増えます）`,
+      detail: `確認済み ${verified}件 / 全 ${leadCounts.total}件（発掘・調査はサイクル実行で増えます）`,
       href: "/leads",
     },
     {

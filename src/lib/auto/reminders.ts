@@ -538,26 +538,63 @@ export async function sendDueReminders(now = new Date()): Promise<ReminderRunRes
 /* ------------------------------- screens ------------------------------- */
 
 /** 開始から3時間たっても「予定」のままのアポ（/appointments の「結果を記録」表示用） */
-export function listResultDue(): (Appointment & { flaggedAt: string })[] {
+export function listResultDue(opts: { limit?: number } = {}): (Appointment & { flaggedAt: string })[] {
   db();
+  // 性能: アポ・会社名は結合して1回で読む（行ごとに getAppointment・getLead していた）
   const rows = autoDb()
     .prepare(
-      `SELECT r.appointment_id, r.created_at FROM appointment_reminders r JOIN appointments a ON a.id=r.appointment_id
-       WHERE r.kind='result_due' AND a.status='scheduled' ORDER BY a.scheduled_at`,
+      `SELECT a.*, COALESCE(l.company, '') AS company, r.created_at AS flagged_at FROM appointment_reminders r
+       JOIN appointments a ON a.id=r.appointment_id LEFT JOIN leads l ON l.id=a.lead_id
+       WHERE r.kind='result_due' AND a.status='scheduled' ORDER BY a.scheduled_at${opts.limit != null ? ` LIMIT ${Math.max(0, Math.floor(opts.limit))}` : ""}`,
     )
     .all() as Row[];
-  const out: (Appointment & { flaggedAt: string })[] = [];
-  for (const r of rows) {
-    const a = getAppointment(s(r.appointment_id));
-    if (a) out.push({ ...a, company: getLead(a.leadId)?.company ?? "", flaggedAt: s(r.created_at) });
-  }
-  return out;
+  return rows.map((r) => ({
+    id: s(r.id),
+    leadId: s(r.lead_id),
+    businessId: s(r.business_id),
+    source: s(r.source) as Appointment["source"],
+    scheduledAt: r.scheduled_at ? s(r.scheduled_at) : null,
+    status: s(r.status) as Appointment["status"],
+    notes: s(r.notes),
+    createdAt: s(r.created_at),
+    company: s(r.company),
+    flaggedAt: s(r.flagged_at),
+  }));
+}
+
+/** 「結果を記録」待ちのアポの件数 */
+export function countResultDue(): number {
+  db();
+  const r = autoDb()
+    .prepare(
+      "SELECT COUNT(*) AS n FROM appointment_reminders r JOIN appointments a ON a.id=r.appointment_id WHERE r.kind='result_due' AND a.status='scheduled'",
+    )
+    .get() as Row;
+  return Number(r.n) || 0;
 }
 
 /** アポIDが「結果を記録」待ちか */
 export function needsResult(appointmentId: string): boolean {
   const a = getAppointment(appointmentId);
   return !!a && a.status === "scheduled" && !!getReminder(appointmentId, "result_due");
+}
+
+/** needsResult() を複数のアポでまとめて判定する（一覧の行ごとに2回 SELECT しない）。 */
+export function resultDueSet(appointmentIds: Iterable<string>): Set<string> {
+  db();
+  const ids = [...new Set(appointmentIds)].filter(Boolean);
+  const out = new Set<string>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const rows = autoDb()
+      .prepare(
+        `SELECT a.id FROM appointments a JOIN appointment_reminders r ON r.appointment_id=a.id AND r.kind='result_due'
+         WHERE a.status='scheduled' AND a.id IN (${chunk.map(() => "?").join(",")})`,
+      )
+      .all(...chunk) as Row[];
+    for (const r of rows) out.add(s(r.id));
+  }
+  return out;
 }
 
 export interface UpcomingReminder {

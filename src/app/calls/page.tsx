@@ -1,15 +1,17 @@
 import Link from "next/link";
-import { getLead, listOutbox, type Lead, type OutboxItem } from "@/lib/crm";
+import type { Lead, OutboxItem } from "@/lib/crm";
 import { CALL_OUTCOME_LABEL, type CallOutcome } from "@/lib/auto/store";
 import { todayCallStats, todayStartJst } from "@/lib/auto/inbox";
 import { BizBadge, PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { logCallAction } from "../auto-actions/inbox-actions";
-import { queueSummary } from "@/lib/auto/calls";
+import { callCandidates, queueSummary } from "@/lib/auto/calls";
 import { businessName } from "@/lib/auto/store";
+import { Pager, pageParam } from "@/components/Pager";
 
 export const dynamic = "force-dynamic";
 
+const PER_PAGE = 30;
 const RANK_ORDER: Record<string, number> = { S: 0, A: 1, B: 2, C: 3 };
 
 type Task = { item: OutboxItem; lead: Lead };
@@ -18,25 +20,23 @@ function rankOf(l: Lead): number {
   return RANK_ORDER[String(l.meta.rank ?? "").toUpperCase()] ?? 9;
 }
 
-export default async function CallsPage({ searchParams }: { searchParams: Promise<{ msg?: string; all?: string }> }) {
-  const { msg, all } = await searchParams;
+export default async function CallsPage({ searchParams }: { searchParams: Promise<{ msg?: string; all?: string; page?: string }> }) {
+  const { msg, all, page: rawPage } = await searchParams;
   const endOfToday = new Date(new Date(todayStartJst()).getTime() + 86_400_000).toISOString();
-  const tasks: Task[] = [];
-  for (const status of ["draft", "approved"] as const) {
-    for (const item of listOutbox({ status })) {
-      if (item.channel !== "call") continue;
-      const lead = getLead(item.leadId);
-      if (!lead || lead.unsubscribed || lead.stage === "done" || lead.status === "won") continue;
-      tasks.push({ item, lead });
-    }
-  }
-  tasks.sort((a, b) => rankOf(a.lead) - rankOf(b.lead) || Number(b.lead.meta.score ?? 0) - Number(a.lead.meta.score ?? 0) || a.item.dueAt.localeCompare(b.item.dueAt));
+  const today = todayStartJst();
+  // 性能: 架電アイテムとリードを1回のクエリで読み（全ドラフトを読み、アイテムごとに getLead していた）、キューの集計にも使い回す
+  const candidates = callCandidates();
+  const q = queueSummary({ candidates });
+  const tasks: Task[] = [...candidates];
+  tasks.sort((a, b) => rankOf(a.lead) - rankOf(b.lead) || Number(b.lead.meta.score ?? 0) - Number(a.lead.meta.score ?? 0) || (a.item.dueAt < b.item.dueAt ? -1 : a.item.dueAt > b.item.dueAt ? 1 : 0));
   const due = tasks.filter((t) => t.item.dueAt < endOfToday);
   const later = tasks.length - due.length;
-  const list = all ? tasks : due;
+  const shown = all ? tasks : due;
+  const { page, offset } = pageParam(rawPage, shown.length, PER_PAGE);
+  const list = shown.slice(offset, offset + PER_PAGE);
+  const params = { all: all ? "1" : undefined };
   const stats = todayCallStats();
   const appt = stats.byOutcome.appointment ?? 0;
-  const q = queueSummary();
 
   return (
     <div className="space-y-5">
@@ -109,6 +109,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
         <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">今日の架電タスクはありません。</p>
       ) : (
         <div className="space-y-3">
+          <Pager basePath="/calls" params={params} page={page} perPage={PER_PAGE} total={shown.length} />
           {list.map(({ item, lead }) => (
             <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -118,7 +119,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                 <span className="font-mono text-slate-500">{item.stepKey}</span>
                 {item.status === "approved" && <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">承認済み</span>}
                 {lead.meta.verified === "no" && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-700">公式確認前</span>}
-                <span className={`ml-auto ${item.dueAt < todayStartJst() ? "font-semibold text-rose-600" : "text-slate-400"}`}>予定 {item.dueAt.slice(0, 10)}</span>
+                <span className={`ml-auto ${item.dueAt < today ? "font-semibold text-rose-600" : "text-slate-400"}`}>予定 {item.dueAt.slice(0, 10)}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <Link href={`/leads/${lead.id}`} className="text-base font-bold text-slate-900 hover:underline">
@@ -164,6 +165,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
               </form>
             </article>
           ))}
+          <Pager basePath="/calls" params={params} page={page} perPage={PER_PAGE} total={shown.length} />
         </div>
       )}
     </div>

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { BizBadge, PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { BUSINESSES } from "@/lib/businesses";
-import { listLeads, listOutbox } from "@/lib/crm";
+import { countLeads, getLead, leadLabel, listOutboxWithLeads } from "@/lib/crm";
+import { LeadPicker } from "@/components/LeadPicker";
 import { appUrl } from "@/lib/auto/booking";
 import {
   isLineUserId,
@@ -33,6 +34,7 @@ const EVENT_LABEL: Record<string, string> = {
   "message:image": "画像",
 };
 
+const LINKED_MAX = 50;
 const card = "rounded-2xl border border-slate-200 bg-white p-6 shadow-sm";
 const btn = "rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700";
 
@@ -40,21 +42,20 @@ export default async function LinePage({ searchParams }: { searchParams: Promise
   const { msg, ok, lead: selLead } = await searchParams;
   const cfg = lineConfig();
   const stats = lineTodayStats();
-  const linked = listLinkedLeads();
+  // 性能: 一覧は新しい順に先頭だけ。件数は SQL で数える
+  const linked = listLinkedLeads(LINKED_MAX);
+  const linkedTotal = linked.length < LINKED_MAX ? linked.length : countLeads({ lineLinked: true });
   const pending = listPendingFollows();
   const events = listLineEvents(40);
   const codes = listLinkCodes(30);
   const webhook = `${appUrl()}/api/line/webhook`;
 
-  const lineBiz = new Set(BUSINESSES.filter((b) => b.primaryChannel === "line").map((b) => b.id));
-  const leads = listLeads()
-    .filter((l) => l.stage !== "done")
-    .sort((a, b) => Number(lineBiz.has(b.businessId)) - Number(lineBiz.has(a.businessId)) || a.company.localeCompare(b.company, "ja"));
-  const approvedLine = listOutbox({ status: "approved" }).filter((i) => i.channel === "line");
-  const leadById = new Map(leads.map((l) => [l.id, l]));
-  const waitingUnlinked = approvedLine.filter((i) => !isLineUserId(leadById.get(i.leadId)?.lineId)).length;
+  // 性能: 全リードを読み込まない。リード選択は検索式（LeadPicker）、件数は対象の配信だけ読む
+  const approvedLine = listOutboxWithLeads({ status: "approved", channel: "line" });
+  const waitingUnlinked = approvedLine.filter(({ lead }) => !isLineUserId(lead.lineId)).length;
 
-  const selected = selLead ? leads.find((l) => l.id === selLead) : undefined;
+  const selLeadRow = selLead ? getLead(selLead) : null;
+  const selected = selLeadRow && selLeadRow.stage !== "done" ? selLeadRow : undefined;
   const selCode = selected ? lineLinkCode(selected.id) : "";
   const selInvite = selected ? lineInviteText(selected.id) : "";
 
@@ -122,17 +123,11 @@ export default async function LinePage({ searchParams }: { searchParams: Promise
           LINE は相手が友だち追加するまで送れません。メール・フォーム・名刺などで友だち追加URLとコードを伝え、トークにコードが届くと自動で連携し、予約リンクを返信します。
         </p>
         <form action={issueLinkCodeAction} className="flex flex-wrap items-center gap-2">
-          <select name="leadId" defaultValue={selected?.id ?? ""} className="min-w-[280px] rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
-            <option value="">リードを選択…</option>
-            {leads.map((l) => (
-              <option key={l.id} value={l.id}>
-                {lineBiz.has(l.businessId) ? "★ " : ""}
-                {l.company}
-                {l.contactName ? ` ${l.contactName}` : ""}
-                {isLineUserId(l.lineId) ? "（連携済み）" : ""}
-              </option>
-            ))}
-          </select>
+          <LeadPicker
+            initial={selected ? { id: selected.id, label: leadLabel(selected), businessId: selected.businessId } : null}
+            className="min-w-[280px]"
+            placeholder="リードを検索して選択…"
+          />
           <button className={btn}>コードを発行</button>
         </form>
         {selected && (
@@ -170,7 +165,7 @@ export default async function LinePage({ searchParams }: { searchParams: Promise
       </section>
 
       <section className={card}>
-        <h2 className="mb-3 text-lg font-black text-slate-900">連携済みリード（{linked.length}）</h2>
+        <h2 className="mb-3 text-lg font-black text-slate-900">連携済みリード（{linkedTotal}{linkedTotal > linked.length ? `・新しい順に ${linked.length} 件を表示` : ""}）</h2>
         {linked.length === 0 ? (
           <p className="text-sm text-slate-500">まだありません。</p>
         ) : (
@@ -231,18 +226,7 @@ export default async function LinePage({ searchParams }: { searchParams: Promise
                 </div>
                 <form action={linkPendingAction} className="ml-auto flex items-center gap-2">
                   <input type="hidden" name="userId" value={p.userId} />
-                  <select name="leadId" className="rounded-lg border border-slate-300 px-2 py-1 text-xs" required defaultValue="">
-                    <option value="" disabled>
-                      リードを選択…
-                    </option>
-                    {leads
-                      .filter((l) => !isLineUserId(l.lineId))
-                      .map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.company}
-                        </option>
-                      ))}
-                  </select>
+                  <LeadPicker required query={{ line: "unlinked" }} className="min-w-[220px]" placeholder="リードを検索して選択…" />
                   <button className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200">連携</button>
                 </form>
               </li>

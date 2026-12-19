@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BUSINESSES, CHANNEL_LABEL } from "@/lib/businesses";
-import { getBusinessStats, getLead, listLeads, listOutbox } from "@/lib/crm";
+import { countOutboxByStatus, getBusinessStats, leadBreakdown, listOutboxWithLeads } from "@/lib/crm";
 import { BizBadge } from "@/components/badges";
 import { seedDemoAction } from "../actions";
 
@@ -10,13 +10,13 @@ const STAGE_COLOR = { A: "#38bdf8", B: "#f59e0b", C: "#d946ef", won: "#10b981" }
 
 export default function PortalPage() {
   const stats = new Map(getBusinessStats().map((s) => [s.businessId, s]));
-  const leads = listLeads();
-  const drafts = listOutbox({ status: "draft" });
-  const sent = listOutbox({ status: "sent" });
-  const count = (k: "A" | "B" | "C") => leads.filter((l) => l.stage === k).length;
-  const won = leads.filter((l) => l.status === "won").length;
+  // 性能: 件数は SQL で数え、一覧は先頭5件だけ（リードと一緒に1回で）読む
+  const lb = leadBreakdown();
+  const oc = countOutboxByStatus();
+  const count = (k: "A" | "B" | "C") => lb[k];
+  const won = lb.won;
   const maxTotal = Math.max(1, ...BUSINESSES.map((b) => stats.get(b.id)?.total ?? 0));
-  const todo = drafts.slice(0, 5);
+  const todo = listOutboxWithLeads({ status: "draft", limit: 5 });
 
   return (
     <div className="space-y-8">
@@ -34,7 +34,7 @@ export default function PortalPage() {
           </div>
           <div className="flex gap-3">
             <Link href="/outbox" className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-900 shadow-lg transition hover:bg-brand-50">
-              配信キューを確認{drafts.length > 0 && <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs">{drafts.length}</span>}
+              配信キューを確認{oc.draft > 0 && <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs">{oc.draft}</span>}
             </Link>
             <Link href="/leads#new" className="rounded-xl border border-white/30 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10">
               ＋ リード登録
@@ -43,7 +43,7 @@ export default function PortalPage() {
         </div>
       </section>
 
-      {leads.length === 0 && (
+      {lb.total === 0 && (
         <form action={seedDemoAction} className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm">
           <p className="text-slate-600">まだリードがありません。各事業のサンプルリードを投入して、画面と動きを確認できます。</p>
           <button className="mt-3 rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">デモデータを投入</button>
@@ -52,9 +52,9 @@ export default function PortalPage() {
 
       {/* KPI */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="全リード" value={leads.length} sub="全事業合計" color="#356bf0" path="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8z" />
-        <Kpi label="承認待ち" value={drafts.length} sub="確認して送信" color="#f59e0b" path="M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z" href="/outbox" />
-        <Kpi label="送信・架電済み" value={sent.length} sub="累計の実行数" color="#10b981" path="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+        <Kpi label="全リード" value={lb.total} sub="全事業合計" color="#356bf0" path="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8z" />
+        <Kpi label="承認待ち" value={oc.draft} sub="確認して送信" color="#f59e0b" path="M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z" href="/outbox" />
+        <Kpi label="送信・架電済み" value={oc.sent} sub="累計の実行数" color="#10b981" path="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
         <Kpi label="成約" value={won} sub="配信は自動停止" color="#7c3aed" path="M20 6L9 17l-5-5" />
       </section>
 
@@ -106,8 +106,7 @@ export default function PortalPage() {
             <p className="mt-6 rounded-xl bg-emerald-50 p-4 text-center text-sm text-emerald-700">承認待ちはありません 🎉</p>
           ) : (
             <ul className="mt-4 space-y-2">
-              {todo.map((it) => {
-                const lead = getLead(it.leadId);
+              {todo.map(({ item: it, lead }) => {
                 return (
                   <li key={it.id}>
                     <Link href="/outbox" className="flex items-center gap-3 rounded-xl border border-slate-100 p-3 transition hover:border-brand-200 hover:bg-brand-50/40">

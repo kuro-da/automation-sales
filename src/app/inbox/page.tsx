@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { hasApiKey } from "@/lib/anthropic";
-import { imapConfigured, inboxStats, INBOUND_CHANNEL_LABEL, INTENT_LABEL, leadOptions, listInbound, type InboundIntent } from "@/lib/auto/inbox";
+import { imapConfigured, inboxStats, INBOUND_CHANNEL_LABEL, INTENT_LABEL, listInbound, type InboundIntent } from "@/lib/auto/inbox";
 import { PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
+import { LeadPicker } from "@/components/LeadPicker";
+import { Pager, pageParam } from "@/components/Pager";
 import { addManualInboundAction, linkInboundAction, processInboxAction } from "../auto-actions/inbox-actions";
 
 export const dynamic = "force-dynamic";
@@ -17,11 +19,16 @@ const INTENT_CLS: Record<InboundIntent, string> = {
   other: "bg-violet-100 text-violet-700",
 };
 
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ msg?: string; u?: string }> }) {
-  const { msg, u } = await searchParams;
-  const items = listInbound({ limit: 150, onlyUnhandled: u === "1" });
+const PER_PAGE = 50;
+
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ msg?: string; u?: string; page?: string }> }) {
+  const { msg, u, page: rawPage } = await searchParams;
   const stats = inboxStats();
-  const leads = leadOptions();
+  // 性能: 1ページ分だけ読む。リード選択は全リードを埋め込まず検索式（LeadPicker）にする
+  const total = u === "1" ? stats.unhandled : stats.total;
+  const { page, offset } = pageParam(rawPage, total, PER_PAGE);
+  const items = listInbound({ limit: PER_PAGE, offset, onlyUnhandled: u === "1" });
+  const params = { u: u === "1" ? "1" : undefined };
   const imap = imapConfigured();
   const ai = hasApiKey();
 
@@ -58,14 +65,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <h2 className="mb-1 text-sm font-bold text-slate-800">返信を貼り付けて登録</h2>
         <p className="mb-3 text-xs text-slate-500">LINE・電話・メールで受けた返信を貼り付けると、その場で判定して対応します（アポ登録・返信ドラフト・配信停止など）。</p>
         <form action={addManualInboundAction} className="grid gap-2 sm:grid-cols-[2fr_1fr]">
-          <select name="leadId" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800">
-            <option value="">リードを選択（空なら差出人アドレスで自動照合）</option>
-            {leads.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.label}
-              </option>
-            ))}
-          </select>
+          <LeadPicker placeholder="リードを検索して選択（空なら差出人アドレスで自動照合）" />
           <select name="channel" defaultValue="email" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800">
             {Object.entries(INBOUND_CHANNEL_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
@@ -95,6 +95,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">受信はまだありません。</p>
       ) : (
         <div className="space-y-3">
+          <Pager basePath="/inbox" params={params} page={page} perPage={PER_PAGE} total={total} />
           {items.map((m) => (
             <article key={m.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -134,19 +135,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               {!m.leadId && (
                 <form action={linkInboundAction} className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                   <input type="hidden" name="id" value={m.id} />
-                  <select name="leadId" required className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-800">
-                    <option value="">紐付けるリードを選択</option>
-                    {leads.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
+                  <LeadPicker required placeholder="紐付けるリードを検索して選択" className="flex-1 text-xs" />
                   <button className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">紐付けて再処理</button>
                 </form>
               )}
             </article>
           ))}
+          <Pager basePath="/inbox" params={params} page={page} perPage={PER_PAGE} total={total} />
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@
  *  - アポの日次推移と、設定の月間目標から引いた目標ペース線。
  * どのテーブルも書き換えない。
  */
+import { cache } from "react";
 import { autoDb, getSettings, monthStartJst, CALL_OUTCOME_LABEL, type CallOutcome } from "./store";
 import { BUSINESSES } from "../businesses";
 import { SEQUENCE } from "../sequences";
@@ -161,8 +162,14 @@ function parseMeta(v: unknown): Record<string, string | number> {
   }
 }
 
-/** 対象事業（null=全体）のデータを読む。to 以前のものだけ（ラストタッチ判定のため from より前も読む）。 */
-function loadDataset(businessId: string | null, to: string): Dataset {
+/**
+ * 対象事業（null=全体）のデータを読む。to 以前のものだけ（ラストタッチ判定のため from より前も読む）。
+ * 性能: 1回の画面描画（React のリクエスト）の中では同じ (businessId, to) を1回だけ読む（学習ヒント等で何度も呼ばれるため）。
+ * 画面の外（サイクル・テスト）では毎回読む。
+ */
+const loadDataset = cache((businessId: string | null, to: string): Dataset => loadDatasetUncached(businessId, to));
+
+function loadDatasetUncached(businessId: string | null, to: string): Dataset {
   const d = autoDb();
   const bizWhere = businessId ? "AND l.business_id=?" : "";
   const bizArgs = businessId ? [businessId] : [];
@@ -186,7 +193,8 @@ function loadDataset(businessId: string | null, to: string): Dataset {
     calls.push({ leadId: s(r.lead_id), outcome: s(r.outcome), at: s(r.created_at) });
     touches.push({ id: `call:${s(r.id)}`, leadId: s(r.lead_id), channel: "call", stepKey: "call", at: s(r.created_at) });
   }
-  touches.sort((a, b) => a.at.localeCompare(b.at));
+  // ISO 時刻の文字列なので単純比較で同じ順（localeCompare は数万件で遅い）
+  touches.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const touchesByLead = new Map<string, Touch[]>();
   for (const t of touches) {
     const arr = touchesByLead.get(t.leadId) ?? [];
@@ -288,30 +296,46 @@ function sortRows(dim: Dimension, rows: SegmentRow[]): SegmentRow[] {
 
 const ALL_DIMS: Dimension[] = ["channel", "step", "type", "area", "city", "rank", "source", "importJob", "weekday", "hour"];
 
-function computeBreakdown(ds: Dataset, period: Period, dim: Dimension): SegmentRow[] {
+/** 期間内の接触・返信・アポと、返信・アポのラストタッチ（全次元で共通なので1回だけ求める） */
+interface Prepared {
+  touches: Touch[];
+  replies: { lead: LeadInfo | undefined; touch: Touch | null }[];
+  appts: { lead: LeadInfo | undefined; touch: Touch | null }[];
+}
+
+function prepare(ds: Dataset, period: Period): Prepared {
+  const inP = (at: string) => at >= period.from && at < period.to;
+  return {
+    touches: ds.touches.filter((t) => inP(t.at)),
+    replies: ds.replies
+      .filter((r) => inP(r.at) && ds.leads.has(r.leadId))
+      .map((r) => ({ lead: ds.leads.get(r.leadId), touch: lastTouchBefore(ds.touchesByLead.get(r.leadId), r.at) })),
+    appts: ds.appointments
+      .filter((ap) => inP(ap.at) && ap.status !== "canceled")
+      .map((ap) => ({ lead: ds.leads.get(ap.leadId), touch: lastTouchBefore(ds.touchesByLead.get(ap.leadId), ap.at) })),
+  };
+}
+
+function computeBreakdown(ds: Dataset, period: Period, dim: Dimension, prep: Prepared = prepare(ds, period)): SegmentRow[] {
   const acc = new Map<string, { sends: number; leads: Set<string>; replies: number; appts: number }>();
   const get = (k: string) => {
     let a = acc.get(k);
     if (!a) acc.set(k, (a = { sends: 0, leads: new Set(), replies: 0, appts: 0 }));
     return a;
   };
-  const inP = (at: string) => at >= period.from && at < period.to;
-  for (const t of ds.touches) {
-    if (!inP(t.at)) continue;
+  for (const t of prep.touches) {
     const k = keyOf(dim, ds.leads.get(t.leadId), t);
     if (k == null) continue;
     const a = get(k);
     a.sends++;
     a.leads.add(t.leadId);
   }
-  for (const r of ds.replies) {
-    if (!inP(r.at) || !ds.leads.has(r.leadId)) continue;
-    const k = keyOf(dim, ds.leads.get(r.leadId), lastTouchBefore(ds.touchesByLead.get(r.leadId), r.at));
+  for (const r of prep.replies) {
+    const k = keyOf(dim, r.lead, r.touch);
     if (k != null) get(k).replies++;
   }
-  for (const ap of ds.appointments) {
-    if (!inP(ap.at) || ap.status === "canceled") continue;
-    const k = keyOf(dim, ds.leads.get(ap.leadId), lastTouchBefore(ds.touchesByLead.get(ap.leadId), ap.at));
+  for (const ap of prep.appts) {
+    const k = keyOf(dim, ap.lead, ap.touch);
     if (k != null) get(k).appts++;
   }
   const rows: SegmentRow[] = [...acc.entries()].map(([key, a]) => ({
@@ -397,7 +421,8 @@ export function getAnalytics(opts: { businessId?: string | null; period: Period;
   for (const c of ds.calls) if (inP(c.at)) callCounts.set(c.outcome, (callCounts.get(c.outcome) ?? 0) + 1);
   const calls = (Object.keys(CALL_OUTCOME_LABEL) as CallOutcome[]).map((o) => ({ outcome: o, label: CALL_OUTCOME_LABEL[o], count: callCounts.get(o) ?? 0 }));
 
-  const breakdowns = Object.fromEntries(ALL_DIMS.map((dim) => [dim, computeBreakdown(ds, period, dim)])) as Record<Dimension, SegmentRow[]>;
+  const prep = prepare(ds, period); // 期間内の接触・ラストタッチは全次元で共通（次元ごとに求め直さない）
+  const breakdowns = Object.fromEntries(ALL_DIMS.map((dim) => [dim, computeBreakdown(ds, period, dim, prep)])) as Record<Dimension, SegmentRow[]>;
 
   return {
     businessId,

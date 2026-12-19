@@ -14,7 +14,7 @@ import { bookingUrl } from "./booking";
 import { checkText, dateOptions, markPersonalized, unverifiedLabels, errMsg } from "./wr-checks";
 import { generateStructured, hasApiKey, MODEL } from "../anthropic";
 import { getBusiness, type Business } from "../businesses";
-import { getLead, getOutboxItem, listActivities, listOutbox, logActivity, type Lead, type OutboxItem } from "../crm";
+import { getLead, getOutboxItem, listActivities, listOutbox, listOutboxWithLeads, logActivity, type Lead, type OutboxItem } from "../crm";
 import type { Stage } from "../sequences";
 
 /* ------------------------------- tables ------------------------------- */
@@ -146,6 +146,36 @@ export function absentStreak(leadId: string): number {
   return n;
 }
 
+/**
+ * 複数リードの架電履歴の要約（連続不在・直近の結果・回数）をまとめて読む（リードごとの SELECT を避ける）。
+ * absentStreak() / listCallLogs()[0] と同じ結果。
+ */
+export function callLogSummaries(leadIds: Iterable<string>): Map<string, { absentStreak: number; lastOutcome: CallOutcome | null; calls: number }> {
+  const out = new Map<string, { absentStreak: number; lastOutcome: CallOutcome | null; calls: number }>();
+  const ids = [...new Set(leadIds)].filter(Boolean);
+  const d = db();
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const rows = d
+      .prepare(`SELECT lead_id, outcome FROM call_logs WHERE lead_id IN (${chunk.map(() => "?").join(",")}) ORDER BY lead_id, created_at DESC`)
+      .all(...chunk) as Row[];
+    let cur = "";
+    let broke = false;
+    for (const r of rows) {
+      const id = s(r.lead_id);
+      let e = out.get(id);
+      if (!e) out.set(id, (e = { absentStreak: 0, lastOutcome: s(r.outcome) as CallOutcome, calls: 0 }));
+      if (id !== cur) (cur = id), (broke = false);
+      e.calls++;
+      if (!broke) {
+        if (s(r.outcome) === "absent") e.absentStreak++;
+        else broke = true;
+      }
+    }
+  }
+  return out;
+}
+
 /* -------------------------------- brief -------------------------------- */
 
 export interface CallBrief {
@@ -251,19 +281,31 @@ export interface QueueSummary {
   byBusiness: Record<string, number>;
 }
 
-function pool(now: Date, businessId?: string) {
+/**
+ * 架電の候補（未送信の架電アイテム＋リード）。並びは draft → approved、各期日の新しい順。
+ * /calls の一覧と queueSummary で同じものを使い回せるように公開している。
+ */
+export function callCandidates(opts: { businessId?: string; dueBefore?: string } = {}): { item: OutboxItem; lead: Lead }[] {
+  const out: { item: OutboxItem; lead: Lead }[] = [];
+  // 性能: 架電アイテムとリードを1回のクエリで読む（全ドラフトを読んでアイテムごとに getLead していた）
+  for (const status of ["draft", "approved"] as const) {
+    out.push(...listOutboxWithLeads({ status, channel: "call", dueBefore: opts.dueBefore, businessId: opts.businessId, activeLeadsOnly: true }));
+  }
+  return out;
+}
+
+function pool(now: Date, businessId?: string, candidates?: { item: OutboxItem; lead: Lead }[]) {
   const endOfDay = jstAt(now, 1, 0).toISOString();
   const nowIso = now.toISOString();
   const out: { item: OutboxItem; lead: Lead }[] = [];
   let noPhone = 0;
-  for (const status of ["draft", "approved"] as const) {
-    for (const item of listOutbox({ status })) {
-      if (item.channel !== "call") continue;
+  {
+    for (const { item, lead } of candidates ?? callCandidates({ dueBefore: endOfDay, businessId })) {
+      if (item.channel !== "call" || item.status === "sent" || item.status === "skipped") continue;
       const isCb = item.stepKey.startsWith("CB-");
       // 再架電は約束の時刻が来てから。シーケンスの架電タスクは当日分から
       if (isCb ? item.dueAt > nowIso : item.dueAt >= endOfDay) continue;
-      const lead = getLead(item.leadId);
-      if (!lead || lead.unsubscribed || lead.stage === "done" || lead.status === "won" || lead.status === "lost") continue;
+      if (lead.unsubscribed || lead.stage === "done" || lead.status === "won" || lead.status === "lost") continue;
       if (businessId && lead.businessId !== businessId) continue;
       if (!lead.phone.trim() || lead.meta.phoneInvalid) {
         noPhone++;
@@ -281,7 +323,11 @@ function pool(now: Date, businessId?: string) {
  */
 export function nextCalls(opts: { businessId?: string; limit?: number; now?: Date } = {}): QueueEntry[] {
   const now = opts.now ?? new Date();
-  const { out } = pool(now, opts.businessId);
+  return rankQueue(pool(now, opts.businessId).out, now, opts.limit);
+}
+
+function rankQueue(out: { item: OutboxItem; lead: Lead }[], now: Date, limit?: number): QueueEntry[] {
+  const logs = callLogSummaries(out.map((x) => x.lead.id));
   const byLead = new Map<string, QueueEntry>();
   for (const { item, lead } of out) {
     const reasons: string[] = [];
@@ -291,9 +337,10 @@ export function nextCalls(opts: { businessId?: string; limit?: number; now?: Dat
     const score = Math.max(0, Math.min(100, Number(lead.meta.score ?? 0) || 0));
     p += score / 10;
     const isCallback = item.stepKey.startsWith("CB-");
-    const streak = absentStreak(lead.id);
+    const log = logs.get(lead.id);
+    const streak = log?.absentStreak ?? 0;
     if (isCallback) {
-      const promised = listCallLogs(lead.id)[0]?.outcome === "callback";
+      const promised = log?.lastOutcome === "callback";
       const late = Math.max(0, now.getTime() - Date.parse(item.dueAt)) / HOUR;
       if (promised) {
         p += 25 + Math.min(10, late * 2); // 相手と約束した時刻。遅れるほど優先
@@ -319,14 +366,17 @@ export function nextCalls(opts: { businessId?: string; limit?: number; now?: Dat
     if (!prev || entry.priority > prev.priority) byLead.set(lead.id, entry);
   }
   return [...byLead.values()]
-    .sort((a, b) => b.priority - a.priority || a.item.dueAt.localeCompare(b.item.dueAt))
-    .slice(0, Math.max(1, Math.min(500, opts.limit ?? 50)));
+    .sort((a, b) => b.priority - a.priority || (a.item.dueAt < b.item.dueAt ? -1 : a.item.dueAt > b.item.dueAt ? 1 : 0))
+    .slice(0, Math.max(1, Math.min(500, limit ?? 50)));
 }
 
-export function queueSummary(opts: { businessId?: string; now?: Date } = {}): QueueSummary {
+/**
+ * 架電キューの件数まとめ。candidates に callCandidates() の結果を渡すと、読み直さずにそれを使う（/calls で一覧と共有）。
+ */
+export function queueSummary(opts: { businessId?: string; now?: Date; candidates?: { item: OutboxItem; lead: Lead }[] } = {}): QueueSummary {
   const now = opts.now ?? new Date();
-  const { noPhone } = pool(now, opts.businessId);
-  const q = nextCalls({ ...opts, limit: 500 });
+  const { out, noPhone } = pool(now, opts.businessId, opts.candidates); // 1回だけ読む（従来は pool を2回作っていた）
+  const q = rankQueue(out, now, 500);
   const byBusiness: Record<string, number> = {};
   for (const e of q) byBusiness[e.lead.businessId] = (byBusiness[e.lead.businessId] ?? 0) + 1;
   return {

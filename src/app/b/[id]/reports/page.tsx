@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { CHANNEL_LABEL, getBusiness } from "@/lib/businesses";
-import { listLeads, listOutbox } from "@/lib/crm";
+import { countOutbox, listLeads } from "@/lib/crm";
 import { STAGE_LABEL } from "@/lib/sequences";
 import { STATUS_LABEL } from "@/components/badges";
 
@@ -12,8 +12,6 @@ export default async function WorldReportsPage({ params }: { params: Promise<{ i
   if (!b) notFound();
   const t = b.theme;
   const leads = listLeads({ businessId: id });
-  const ids = new Set(leads.map((l) => l.id));
-  const items = listOutbox().filter((o) => ids.has(o.leadId));
 
   const count = (keys: string[], pick: (l: (typeof leads)[number]) => string | boolean) => {
     const o: Record<string, number> = Object.fromEntries(keys.map((k) => [k, 0]));
@@ -34,8 +32,11 @@ export default async function WorldReportsPage({ params }: { params: Promise<{ i
   }
   const rank: Record<string, number> = { A: 0, B: 0, C: 0 };
   for (const l of leads) if (l.meta.rank && String(l.meta.rank) in rank) rank[String(l.meta.rank)]++;
-  const channel: Record<string, number> = { メール: 0, LINE: 0, 架電タスク: 0 };
-  for (const o of items.filter((x) => x.status === "sent")) channel[o.channel === "email" ? "メール" : o.channel === "line" ? "LINE" : "架電タスク"]++;
+  // 送信済みの配信はチャネルごとに SQL で数える（全配信を読み込まない）
+  const sentAll = countOutbox({ businessId: id, status: "sent" });
+  const sentEmail = countOutbox({ businessId: id, status: "sent", channel: "email" });
+  const sentLine = countOutbox({ businessId: id, status: "sent", channel: "line" });
+  const channel: Record<string, number> = { メール: sentEmail, LINE: sentLine, 架電タスク: sentAll - sentEmail - sentLine };
 
   return (
     <div className="space-y-4">

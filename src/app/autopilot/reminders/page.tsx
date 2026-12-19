@@ -9,6 +9,7 @@ import {
   labelEpoch,
   listReminders,
   listResultDue,
+  countResultDue,
   listUpcoming,
   REMINDER_KIND_LABEL,
   remindersEnvEnabled,
@@ -38,8 +39,10 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
   const envOn = remindersEnvEnabled();
   const mail = getMailConfig();
   const line = lineConfig();
-  const upcoming = listUpcoming(new Date(now));
-  const due = listResultDue();
+  // 性能: 一覧は先頭だけ（件数は別に数える）
+  const upcoming = listUpcoming(new Date(now), 50);
+  const due = listResultDue({ limit: 50 });
+  const dueTotal = due.length < 50 ? due.length : countResultDue();
   const log = listReminders({ limit: 50 });
 
   return (
@@ -84,9 +87,9 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
         </div>
       </section>
 
-      {due.length > 0 && (
+      {dueTotal > 0 && (
         <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="mb-2 text-sm font-bold text-amber-900">結果を記録（{due.length}件）</h2>
+          <h2 className="mb-2 text-sm font-bold text-amber-900">結果を記録（{dueTotal}件{dueTotal > due.length ? `・先頭 ${due.length} 件を表示` : ""}）</h2>
           <p className="mb-3 text-xs text-amber-800">開始から3時間たっても「予定」のままです。アポ管理で 実施済み・不在・キャンセル を記録してください（不在にすると再調整の下書きを作ります）。</p>
           <ul className="space-y-1 text-sm">
             {due.map((a) => (

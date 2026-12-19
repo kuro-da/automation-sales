@@ -1,41 +1,46 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBusiness } from "@/lib/businesses";
-import { listLeads, type Lead } from "@/lib/crm";
+import { countLeads, distinctLeadMeta, leadBreakdown, listLeads, type LeadQuery } from "@/lib/crm";
 import { StageBadge, STATUS_LABEL } from "@/components/badges";
+import { Pager, pageParam } from "@/components/Pager";
 
 export const dynamic = "force-dynamic";
 
-const FILTERS: [string, string, (l: Lead) => boolean][] = [
-  ["all", "すべて", () => true],
-  ["A", "A 候補・アポ獲得", (l) => l.stage === "A"],
-  ["B", "B フォロー中", (l) => l.stage === "B"],
-  ["C", "C 別商材", (l) => l.stage === "C"],
-  ["won", "成約", (l) => l.status === "won"],
-  ["review", "確認前のみ", (l) => l.meta.verified === "no"],
+type Counts = ReturnType<typeof leadBreakdown>;
+// [キー, 表示名, SQL の絞り込み条件, 件数]（全件を JS に読み込まず SQL で絞る・数える）
+const FILTERS: [string, string, LeadQuery, (c: Counts) => number][] = [
+  ["all", "すべて", {}, (c) => c.total],
+  ["A", "A 候補・アポ獲得", { stage: "A" }, (c) => c.A],
+  ["B", "B フォロー中", { stage: "B" }, (c) => c.B],
+  ["C", "C 別商材", { stage: "C" }, (c) => c.C],
+  ["won", "成約", { status: "won" }, (c) => c.won],
+  ["review", "確認前のみ", { meta: { verified: "no" } }, (c) => c.unverified],
 ];
+const PER_PAGE = 50;
 
 const sel = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs";
 
-export default async function WorldLeadsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ f?: string; q?: string; area?: string; type?: string; rank?: string }> }) {
+export default async function WorldLeadsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ f?: string; q?: string; area?: string; type?: string; rank?: string; page?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const b = getBusiness(id);
   if (!b) notFound();
   const t = b.theme;
-  const all = listLeads({ businessId: id });
   const f = FILTERS.find(([k]) => k === sp.f) ?? FILTERS[0];
-  const q = (sp.q ?? "").trim().toLowerCase();
-  const areas = [...new Set(all.map((l) => String(l.meta.area ?? "")).filter(Boolean))];
-  const types = [...new Set(all.map((l) => String(l.meta.type ?? "")).filter(Boolean))];
-
-  const rows = all.filter(f[2]).filter((l) => {
-    if (sp.area && l.meta.area !== sp.area) return false;
-    if (sp.type && l.meta.type !== sp.type) return false;
-    if (sp.rank && l.meta.rank !== sp.rank) return false;
-    if (q && !`${l.company} ${l.meta.type ?? ""} ${l.meta.brand ?? ""} ${l.meta.area ?? ""} ${l.notes}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const counts = leadBreakdown({ businessId: id });
+  const areas = distinctLeadMeta("area", { businessId: id });
+  const types = distinctLeadMeta("type", { businessId: id });
+  const query: LeadQuery = {
+    ...f[2],
+    businessId: id,
+    q: q || undefined,
+    meta: { ...(f[2].meta ?? {}), ...(sp.area ? { area: sp.area } : {}), ...(sp.type ? { type: sp.type } : {}), ...(sp.rank ? { rank: sp.rank } : {}) },
+  };
+  const total = countLeads(query);
+  const { page, offset } = pageParam(sp.page, total, PER_PAGE);
+  const rows = listLeads({ ...query, limit: PER_PAGE, offset });
   const qs = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ f: sp.f, q: sp.q, area: sp.area, type: sp.type, rank: sp.rank, ...over })) if (v) p.set(k, v);
@@ -51,11 +56,11 @@ export default async function WorldLeadsPage({ params, searchParams }: { params:
       </div>
 
       <div className="flex flex-wrap gap-1.5 text-xs font-bold">
-        {FILTERS.map(([k, label, fn]) => {
+        {FILTERS.map(([k, label, , count]) => {
           const active = f[0] === k;
           return (
             <Link key={k} href={qs({ f: k === "all" ? undefined : k })} className={`rounded-full px-3.5 py-1.5 ${active ? "text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"}`} style={active ? { backgroundColor: t.accent } : undefined}>
-              {label}（{all.filter(fn).length}）
+              {label}（{count(counts)}）
             </Link>
           );
         })}
@@ -86,6 +91,8 @@ export default async function WorldLeadsPage({ params, searchParams }: { params:
           <a href={`/api/leads-csv?biz=${id}`} className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">CSV書出</a>
         </div>
       </form>
+
+      <Pager basePath={`/b/${id}/leads`} params={{ f: sp.f, q: sp.q, area: sp.area, type: sp.type, rank: sp.rank }} page={page} perPage={PER_PAGE} total={total} />
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {rows.length === 0 ? (
@@ -131,6 +138,8 @@ export default async function WorldLeadsPage({ params, searchParams }: { params:
           </div>
         )}
       </section>
+
+      <Pager basePath={`/b/${id}/leads`} params={{ f: sp.f, q: sp.q, area: sp.area, type: sp.type, rank: sp.rank }} page={page} perPage={PER_PAGE} total={total} />
     </div>
   );
 }

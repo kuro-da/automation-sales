@@ -75,6 +75,7 @@ export interface ScoutHints {
 
 /** 発掘のヒント：アポ率の高い業種・エリア（市区町村、無ければ都道府県）の上位3つずつ */
 export function scoutFocusHints(businessId: string, opts: LearningOptions = {}): ScoutHints {
+  opts = { ...opts, now: opts.now ?? new Date() }; // 3つの内訳で同じ期間を使う（描画中は同じデータの読み込みを共有できる）
   const ind = winners(segmentScores(businessId, "type", opts), 3);
   const cities = winners(segmentScores(businessId, "city", opts), 3);
   const areas = cities.length ? cities : winners(segmentScores(businessId, "area", opts), 3);

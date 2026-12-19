@@ -51,7 +51,28 @@ export function getDb(): DatabaseSync {
   `);
 
   _db = db;
+  scheduleOptimize(db);
   return db;
+}
+
+/**
+ * 性能: 索引の統計（sqlite_stat1）を SQLite に集めさせる（PRAGMA optimize。analysis_limit で数百行だけ見るので速い）。
+ * 統計が無いと、行の大きい leads/outbox を本体から読む遅い計画を選ぶことがある（10倍規模で集計が数倍遅くなる）。
+ * 各モジュールの索引作成（遅延初期化）が済んだ後に走るよう、開いた直後ではなく次のイベントループで1回だけ実行する。
+ */
+function scheduleOptimize(db: DatabaseSync) {
+  const t = setImmediate(() => optimizeDb(db));
+  t.unref?.();
+}
+
+/** 統計を更新する（長く動かすサーバーではときどき呼ぶと良い。失敗しても無視） */
+export function optimizeDb(db: DatabaseSync | null = _db) {
+  if (!db) return;
+  try {
+    db.exec("PRAGMA analysis_limit=400; PRAGMA optimize=0x10002;");
+  } catch {
+    /* 閉じた後・ロック中などは何もしない */
+  }
 }
 
 /* ----------------------------- ロープレ記録 ----------------------------- */

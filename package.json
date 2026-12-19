@@ -26,7 +26,8 @@
     "test:auth": "tsx scripts/auth.test.ts",
     "test:demo": "tsx scripts/demo/seed.test.ts",
     "demo:seed": "tsx scripts/demo/seed.ts",
-    "demo": "node scripts/demo/start.mjs"
+    "demo": "node scripts/demo/start.mjs",
+    "perf": "tsx scripts/perf/profile-pages.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.124.0",

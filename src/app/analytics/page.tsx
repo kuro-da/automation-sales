@@ -29,7 +29,11 @@ function Card({ title, desc, children }: { title: string; desc?: string; childre
   );
 }
 
-function SegmentTable({ rows }: { rows: SegmentRow[] }) {
+/** 表に出す区分の上限（区分が多い次元で、画面が重くならないように。並びは各次元の既定順＝アポの多い順など） */
+const TABLE_MAX = 30;
+
+function SegmentTable({ rows: all }: { rows: SegmentRow[] }) {
+  const rows = all.slice(0, TABLE_MAX);
   return (
     <details className="mt-3">
       <summary className="cursor-pointer text-xs font-bold text-slate-500 hover:text-slate-700">表で見る</summary>
@@ -60,6 +64,7 @@ function SegmentTable({ rows }: { rows: SegmentRow[] }) {
             ))}
           </tbody>
         </table>
+        {all.length > rows.length && <p className="mt-1 text-[11px] text-slate-400">上位 {rows.length} 区分を表示（全 {all.length} 区分）</p>}
       </div>
     </details>
   );
@@ -85,8 +90,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const r = getAnalytics({ businessId: biz || null, period });
   const k = r.kpi;
   const paceRatio = k.paceTarget > 0 ? k.appointments / k.paceTarget : null;
-  const hints = biz ? scoutFocusHints(biz) : null;
-  const hours = biz ? bestSendHours(biz) : [];
+  const now = new Date(); // 学習ヒントと送信時刻で同じ期間＝同じデータ（描画中は1回だけ読む）
+  const hints = biz ? scoutFocusHints(biz, { now }) : null;
+  const hours = biz ? bestSendHours(biz, { now }) : [];
 
   return (
     <div className="space-y-6">

@@ -1,16 +1,39 @@
 import Link from "next/link";
 import { BUSINESSES } from "@/lib/businesses";
-import { listLeads } from "@/lib/crm";
+import { countLeads, listLeads, type Lead, type LeadStatus } from "@/lib/crm";
 import { BizBadge, PageHeader, StageBadge, STATUS_LABEL } from "@/components/badges";
+import { Pager, pageParam } from "@/components/Pager";
 import { addLeadAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
+const PER_PAGE = 50;
+const STAGES: [Lead["stage"], string][] = [
+  ["A", "Stage A"],
+  ["B", "Stage B"],
+  ["C", "Stage C"],
+  ["done", "完了"],
+];
+const sel = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs";
+
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100";
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ biz?: string }> }) {
-  const { biz } = await searchParams;
-  const leads = listLeads({ businessId: biz });
+export default async function LeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ biz?: string; q?: string; stage?: string; status?: string; page?: string }>;
+}) {
+  const sp = await searchParams;
+  const biz = BUSINESSES.some((b) => b.id === sp.biz) ? sp.biz : undefined;
+  const q = (sp.q ?? "").trim().slice(0, 100) || undefined;
+  const stage = STAGES.find(([k]) => k === sp.stage)?.[0];
+  const status = sp.status && sp.status in STATUS_LABEL ? (sp.status as LeadStatus) : undefined;
+  // 性能: 全件を読まず、件数は SQL で数え、表示する1ページ分だけ読む
+  const filter = { businessId: biz, q, stage, status };
+  const total = countLeads(filter);
+  const { page, offset } = pageParam(sp.page, total, PER_PAGE);
+  const leads = listLeads({ ...filter, limit: PER_PAGE, offset });
+  const params = { biz, q, stage, status };
 
   return (
     <div className="space-y-6">
@@ -33,6 +56,35 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           </Link>
         ))}
       </div>
+
+      <form className="flex flex-wrap items-center gap-2" action="/leads">
+        {biz && <input type="hidden" name="biz" value={biz} />}
+        <input name="q" defaultValue={q ?? ""} placeholder="会社名・担当・メール・電話・メモで検索" className={`${sel} min-w-[220px] flex-1`} />
+        <select name="stage" defaultValue={stage ?? ""} className={sel}>
+          <option value="">ステージ: すべて</option>
+          {STAGES.map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select name="status" defaultValue={status ?? ""} className={sel}>
+          <option value="">状態: すべて</option>
+          {Object.entries(STATUS_LABEL).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-bold text-white hover:bg-slate-700">絞り込む</button>
+        {(q || stage || status) && (
+          <Link href={biz ? `/leads?biz=${biz}` : "/leads"} className="text-xs font-semibold text-slate-500 hover:underline">
+            条件をクリア
+          </Link>
+        )}
+      </form>
+
+      <Pager basePath="/leads" params={params} page={page} perPage={PER_PAGE} total={total} />
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {leads.length === 0 ? (
@@ -64,6 +116,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           </table>
         )}
       </section>
+
+      <Pager basePath="/leads" params={params} page={page} perPage={PER_PAGE} total={total} />
 
       <section id="new" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-4 text-sm font-bold text-slate-800">＋ リード登録</h2>

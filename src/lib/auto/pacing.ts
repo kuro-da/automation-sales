@@ -6,7 +6,7 @@
 import { BUSINESSES, getBusiness } from "../businesses";
 import { countSentToday } from "../crm";
 import { mailCapacityToday } from "./mailboxes";
-import { autoDb, countMonthAppointments, getSettings, type AutoSettings } from "./store";
+import { autoDb, countMonthAppointments, countMonthAppointmentsByBusiness, getSettings, type AutoSettings } from "./store";
 
 const DAY = 86_400_000;
 const LOOKBACK_DAYS = 60;
@@ -115,7 +115,7 @@ function observed(businessId: string, since: string) {
     .prepare(
       `SELECT COUNT(DISTINCT m.lead_id) AS n FROM inbound_messages m JOIN leads l ON l.id=m.lead_id
        WHERE l.business_id=? AND m.received_at>=?
-         AND m.lead_id IN (SELECT lead_id FROM outbox WHERE status='sent' AND channel!='call')`,
+         AND EXISTS (SELECT 1 FROM outbox o WHERE o.lead_id=m.lead_id AND o.status='sent' AND o.channel!='call')`,
     )
     .get(businessId, since) as Row;
   const msgAppts = d
@@ -140,6 +140,64 @@ function observed(businessId: string, since: string) {
     callAppts: n(calls, "a"),
   };
 }
+
+type Observed = ReturnType<typeof observed>;
+
+/**
+ * observed() を全事業まとめて数える（事業ごとに同じ集計を繰り返さない。planAll 用）。
+ * 各値は observed(businessId, since) と同じ定義。
+ */
+function observedAll(since: string): Map<string, Observed> {
+  countSentToday("email");
+  const d = autoDb();
+  const out = new Map<string, Observed>();
+  const get = (id: string) => {
+    let o = out.get(id);
+    if (!o) out.set(id, (o = { leads: 0, withContact: 0, contacted: 0, replies: 0, msgAppts: 0, calls: 0, connected: 0, callAppts: 0 }));
+    return o;
+  };
+  for (const r of d
+    .prepare("SELECT business_id AS b, COUNT(*) AS n, SUM(CASE WHEN email!='' OR phone!='' THEN 1 ELSE 0 END) AS c FROM leads WHERE created_at>=? GROUP BY business_id")
+    .all(since) as Row[]) {
+    const o = get(String(r.b));
+    o.leads = n(r);
+    o.withContact = n(r, "c");
+  }
+  for (const r of d
+    .prepare(
+      "SELECT l.business_id AS b, COUNT(DISTINCT o.lead_id) AS n FROM outbox o JOIN leads l ON l.id=o.lead_id WHERE o.status='sent' AND o.channel!='call' AND o.sent_at>=? GROUP BY l.business_id",
+    )
+    .all(since) as Row[])
+    get(String(r.b)).contacted = n(r);
+  for (const r of d
+    .prepare(
+      `SELECT l.business_id AS b, COUNT(DISTINCT m.lead_id) AS n FROM inbound_messages m JOIN leads l ON l.id=m.lead_id
+       WHERE m.received_at>=? AND EXISTS (SELECT 1 FROM outbox o WHERE o.lead_id=m.lead_id AND o.status='sent' AND o.channel!='call')
+       GROUP BY l.business_id`,
+    )
+    .all(since) as Row[])
+    get(String(r.b)).replies = n(r);
+  for (const r of d
+    .prepare("SELECT business_id AS b, COUNT(*) AS n FROM appointments WHERE created_at>=? AND source!='call' AND status!='canceled' GROUP BY business_id")
+    .all(since) as Row[])
+    get(String(r.b)).msgAppts = n(r);
+  for (const r of d
+    .prepare(
+      `SELECT l.business_id AS b, COUNT(*) AS n,
+              SUM(CASE WHEN c.outcome NOT IN ('absent','invalid') THEN 1 ELSE 0 END) AS c,
+              SUM(CASE WHEN c.outcome='appointment' THEN 1 ELSE 0 END) AS a
+       FROM call_logs c JOIN leads l ON l.id=c.lead_id WHERE c.created_at>=? GROUP BY l.business_id`,
+    )
+    .all(since) as Row[]) {
+    const o = get(String(r.b));
+    o.calls = n(r);
+    o.connected = n(r, "c");
+    o.callAppts = n(r, "a");
+  }
+  return out;
+}
+
+const EMPTY_OBSERVED: Observed = { leads: 0, withContact: 0, contacted: 0, replies: 0, msgAppts: 0, calls: 0, connected: 0, callAppts: 0 };
 
 function smooth(key: RateKey, successes: number, trials: number): Rate {
   const p = PRIORS[key];
@@ -176,6 +234,8 @@ interface Ctx {
   mailNote: string; // メール枠の内訳（why[] 用）
   formLimit: number;
   emailBusinesses: number;
+  /** planAll で全事業ぶんを先にまとめて数えたもの（無ければ事業ごとに数える） */
+  bulk?: { since: string; observed: Map<string, Observed>; monthAppointments: Record<string, number> };
 }
 
 function context(now = new Date()): Ctx {
@@ -192,7 +252,7 @@ function plan(businessId: string, ctx: Ctx): Pace {
   const biz = getBusiness(businessId);
   const t = ctx.settings.targets[businessId] ?? { enabled: false, monthlyAppointments: 0, region: "", dailyScoutMax: 0 };
   const since = new Date(ctx.now.getTime() - LOOKBACK_DAYS * DAY).toISOString();
-  const o = observed(businessId, since);
+  const o = ctx.bulk && ctx.bulk.since === since ? (ctx.bulk.observed.get(businessId) ?? EMPTY_OBSERVED) : observed(businessId, since);
 
   const rates: Record<RateKey, Rate> = {
     verify: smooth("verify", o.withContact, o.leads),
@@ -205,7 +265,7 @@ function plan(businessId: string, ctx: Ctx): Pace {
   const perCall = rates.connect.value * rates.connectToAppt.value;
 
   const target = Math.max(0, t.monthlyAppointments);
-  const actual = countMonthAppointments(businessId, ctx.now);
+  const actual = ctx.bulk ? (ctx.bulk.monthAppointments[businessId] ?? 0) : countMonthAppointments(businessId, ctx.now);
   const remaining = Math.max(0, target - actual);
   const { total, elapsed, left } = ctx.days;
   const perDayNeeded = remaining / Math.max(1, left);
@@ -278,8 +338,12 @@ export function planFor(businessId: string, now = new Date()): Pace {
 /** 全事業（下書きワールドを除く）の計画とグループ合計 */
 export function planAll(now = new Date()): { businesses: Pace[]; group: GroupPace } {
   const ctx = context(now);
+  // 性能: 実績の集計は全事業まとめて1回ずつ（事業ごとに同じ集計を繰り返していた）
+  const since = new Date(ctx.now.getTime() - LOOKBACK_DAYS * DAY).toISOString();
+  const monthAppointments = countMonthAppointmentsByBusiness(now);
+  ctx.bulk = { since, observed: observedAll(since), monthAppointments };
   const businesses = BUSINESSES.filter((b) => !b.draft).map((b) => plan(b.id, ctx));
-  const actual = countMonthAppointments(undefined, now);
+  const actual = Object.values(monthAppointments).reduce((a, x) => a + x, 0);
   const { elapsed, left } = ctx.days;
   const projected = Math.round(actual + (elapsed > 0 ? actual / elapsed : 0) * left);
   const target = ctx.settings.groupMonthlyTarget;

@@ -43,6 +43,17 @@ export function autoDb() {
         outbox_id TEXT PRIMARY KEY, verdict TEXT NOT NULL, score INTEGER NOT NULL DEFAULT 0,
         issues TEXT NOT NULL DEFAULT '[]', reviewed_at TEXT NOT NULL
       );
+      -- 性能: 一覧・集計・ページ送り用の索引（何度実行しても同じ）
+      CREATE INDEX IF NOT EXISTS idx_appt_created ON appointments(created_at);
+      CREATE INDEX IF NOT EXISTS idx_appt_status_sched ON appointments(status, scheduled_at);
+      CREATE INDEX IF NOT EXISTS idx_appt_lead_created ON appointments(lead_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_agent_runs_started ON agent_runs(started_at);
+      CREATE INDEX IF NOT EXISTS idx_agent_runs_agent_started ON agent_runs(agent, started_at);
+      CREATE INDEX IF NOT EXISTS idx_inbound_received ON inbound_messages(received_at);
+      CREATE INDEX IF NOT EXISTS idx_inbound_handled_received ON inbound_messages(handled, received_at);
+      CREATE INDEX IF NOT EXISTS idx_inbound_lead_received ON inbound_messages(lead_id, received_at);
+      CREATE INDEX IF NOT EXISTS idx_call_logs_lead ON call_logs(lead_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_call_logs_created ON call_logs(created_at);
     `);
     ready = true;
   }
@@ -171,15 +182,44 @@ export function setAppointmentStatus(id: string, status: AppointmentStatus) {
   autoDb().prepare("UPDATE appointments SET status=? WHERE id=?").run(status, id);
 }
 
-export function listAppointments(opts: { businessId?: string; since?: string; limit?: number } = {}): Appointment[] {
+export interface AppointmentQuery {
+  businessId?: string;
+  since?: string;
+  status?: AppointmentStatus;
+  limit?: number;
+  offset?: number;
+}
+
+function apptWhere(opts: AppointmentQuery): { sql: string; args: string[] } {
   const where: string[] = [];
   const args: string[] = [];
   if (opts.businessId) (where.push("a.business_id=?"), args.push(opts.businessId));
   if (opts.since) (where.push("a.created_at>=?"), args.push(opts.since));
-  const sql = `SELECT a.*, l.company FROM appointments a LEFT JOIN leads l ON l.id=a.lead_id ${
-    where.length ? "WHERE " + where.join(" AND ") : ""
-  } ORDER BY a.created_at DESC LIMIT ${Math.max(1, Math.min(1000, opts.limit ?? 200))}`;
-  return (autoDb().prepare(sql).all(...args) as Row[]).map(toAppt);
+  if (opts.status) (where.push("a.status=?"), args.push(opts.status));
+  return { sql: where.length ? "WHERE " + where.join(" AND ") : "", args };
+}
+
+export function listAppointments(opts: AppointmentQuery = {}): Appointment[] {
+  const w = apptWhere(opts);
+  const sql = `SELECT a.*, l.company FROM appointments a LEFT JOIN leads l ON l.id=a.lead_id ${w.sql} ORDER BY a.created_at DESC LIMIT ${Math.max(
+    1,
+    Math.min(1000, opts.limit ?? 200),
+  )} OFFSET ${Math.max(0, Math.floor(opts.offset ?? 0))}`;
+  return (autoDb().prepare(sql).all(...w.args) as Row[]).map(toAppt);
+}
+
+/** listAppointments と同じ条件の件数（ページ送り用。limit/offset は無視）。 */
+export function countAppointments(opts: AppointmentQuery = {}): number {
+  const w = apptWhere(opts);
+  return Number((autoDb().prepare(`SELECT COUNT(*) AS n FROM appointments a ${w.sql}`).get(...w.args) as Row).n) || 0;
+}
+
+/** 今月のアポ数（キャンセル除く）を事業ごとにまとめて数える（事業ごとに COUNT を繰り返さない）。 */
+export function countMonthAppointmentsByBusiness(now = new Date()): Record<string, number> {
+  const rows = autoDb()
+    .prepare("SELECT business_id AS b, COUNT(*) AS n FROM appointments WHERE created_at>=? AND status!='canceled' GROUP BY business_id")
+    .all(monthStartJst(now)) as Row[];
+  return Object.fromEntries(rows.map((r) => [s(r.b), Number(r.n) || 0]));
 }
 
 /** JST の月初（ISO文字列）。月次目標の集計起点。 */

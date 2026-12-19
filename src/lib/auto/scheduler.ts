@@ -39,6 +39,8 @@ export function startScheduler() {
     } catch (e) {
       console.error("[autopilot] 週次レポートに失敗:", e instanceof Error ? e.message : e);
     }
+    // 索引の統計を更新（件数が増えても速い検索計画を選べるように。変化が無ければほぼ何もしない）
+    (await import("../db")).optimizeDb();
   };
   if (g.__autopilotTimer) clearInterval(g.__autopilotTimer);
   if (g.__autopilotFirst) clearTimeout(g.__autopilotFirst);

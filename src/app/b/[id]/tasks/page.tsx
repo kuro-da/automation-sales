@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CHANNEL_LABEL, getBusiness } from "@/lib/businesses";
-import { listLeads, listOutbox } from "@/lib/crm";
+import { countLeads, countOutbox, listLeads, listOutboxWithLeads } from "@/lib/crm";
 
 export const dynamic = "force-dynamic";
 
@@ -13,20 +13,40 @@ interface Task {
   href: string;
 }
 
+const MAX_ROWS = 100;
+
 export default async function WorldTasksPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const b = getBusiness(id);
   if (!b) notFound();
-  const leads = listLeads({ businessId: id });
-  const byId = new Map(leads.map((l) => [l.id, l]));
-  const drafts = listOutbox({ status: "draft" }).filter((o) => byId.has(o.leadId));
-  const approved = listOutbox({ status: "approved" }).filter((o) => byId.has(o.leadId));
-  const missing = leads.filter((l) => !l.email && !l.phone && !l.lineId && l.stage !== "done");
-  const stalled = leads.filter((l) => l.stage === "B" && Date.now() - new Date(l.stageEnteredAt).getTime() > 14 * 86_400_000);
+  // 性能: 件数は SQL で数え、一覧は先頭 MAX_ROWS 件だけ読む（全リード・全ドラフトを読み込まない）
+  const stalledQ = { businessId: id, stage: "B" as const, stageEnteredBefore: new Date(Date.now() - 14 * 86_400_000).toISOString() };
+  const missingQ = { businessId: id, noContact: true, excludeDone: true };
+  const counts = {
+    drafts: countOutbox({ status: "draft", businessId: id }),
+    approved: countOutbox({ status: "approved", businessId: id }),
+    stalled: countLeads(stalledQ),
+    missing: countLeads(missingQ),
+  };
+  let left = MAX_ROWS;
+  const take = (n: number) => {
+    const k = Math.max(0, Math.min(left, n));
+    left -= k;
+    return k;
+  };
+  const nDrafts = take(counts.drafts);
+  const nApproved = take(counts.approved);
+  const nStalled = take(counts.stalled);
+  const nMissing = take(counts.missing);
+  const drafts = nDrafts ? listOutboxWithLeads({ status: "draft", businessId: id, limit: nDrafts }) : [];
+  const approved = nApproved ? listOutboxWithLeads({ status: "approved", businessId: id, limit: nApproved }) : [];
+  const stalled = nStalled ? listLeads({ ...stalledQ, limit: nStalled }) : [];
+  const missing = nMissing ? listLeads({ ...missingQ, limit: nMissing }) : [];
+  const totalTasks = counts.drafts + counts.approved + counts.stalled + counts.missing;
 
   const tasks: Task[] = [
-    ...drafts.map((o) => ({ kind: "送信前確認", color: "#f59e0b", company: byId.get(o.leadId)!.company, desc: `${o.stepKey}（${CHANNEL_LABEL[o.channel]}）の文面を確認して承認`, href: "/outbox" })),
-    ...approved.map((o) => ({ kind: "送信待ち", color: "#2563eb", company: byId.get(o.leadId)!.company, desc: `${o.stepKey}（${CHANNEL_LABEL[o.channel]}）は承認済み。送信して記録`, href: "/outbox?s=approved" })),
+    ...drafts.map(({ item: o, lead }) => ({ kind: "送信前確認", color: "#f59e0b", company: lead.company, desc: `${o.stepKey}（${CHANNEL_LABEL[o.channel]}）の文面を確認して承認`, href: "/outbox" })),
+    ...approved.map(({ item: o, lead }) => ({ kind: "送信待ち", color: "#2563eb", company: lead.company, desc: `${o.stepKey}（${CHANNEL_LABEL[o.channel]}）は承認済み。送信して記録`, href: "/outbox?s=approved" })),
     ...stalled.map((l) => ({ kind: "停滞フォロー", color: "#d946ef", company: l.company, desc: "検討開始から2週間以上動きなし。担当者から架電", href: `/leads/${l.id}` })),
     ...missing.map((l) => ({ kind: "連絡先登録", color: "#e11d48", company: l.company, desc: "メール・電話・LINEのいずれかを登録", href: `/leads/${l.id}` })),
   ];
@@ -38,9 +58,9 @@ export default async function WorldTasksPage({ params }: { params: Promise<{ id:
         <h1 className="text-xl font-black text-slate-900">営業タスク</h1>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Kpi n={drafts.length} label="確認待ち" />
-        <Kpi n={missing.length} label="連絡先未登録" />
-        <Kpi n={stalled.length} label="停滞フォロー" />
+        <Kpi n={counts.drafts} label="確認待ち" />
+        <Kpi n={counts.missing} label="連絡先未登録" />
+        <Kpi n={counts.stalled} label="停滞フォロー" />
       </div>
       <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         {tasks.length === 0 ? (
@@ -57,6 +77,19 @@ export default async function WorldTasksPage({ params }: { params: Promise<{ id:
               </li>
             ))}
           </ul>
+        )}
+        {totalTasks > tasks.length && (
+          <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+            ほか {(totalTasks - tasks.length).toLocaleString()} 件（
+            <Link href={`/outbox?biz=${id}`} className="font-semibold text-brand-700 hover:underline">
+              配信キュー
+            </Link>
+            ・
+            <Link href={`/b/${id}/leads`} className="font-semibold text-brand-700 hover:underline">
+              営業候補一覧
+            </Link>
+            で確認）
+          </p>
         )}
       </section>
     </div>

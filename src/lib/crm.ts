@@ -82,6 +82,23 @@ function db() {
     `);
     try { d.exec("ALTER TABLE leads ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'"); } catch {}
     try { d.exec("ALTER TABLE leads ADD COLUMN unsubscribed INTEGER NOT NULL DEFAULT 0"); } catch {}
+    // 性能: 一覧・集計・ページ送りで使う索引（何度実行しても同じ）。
+    // leads は meta・notes、outbox は本文で1行が大きいので、集計・結合は「索引だけで済む」（covering）形にしてある:
+    //  - leads(id, business_id): 配信・受信・架電から事業で絞る結合
+    //  - outbox(lead_id, status, channel, sent_at): リード→配信の件数・送信日
+    //  - outbox(status, channel, sent_at, lead_id, step_key, id): 状態・チャネル別の件数、今日の送信数（countSentToday）、
+    //    接触済みリード、分析の接触履歴（analytics.ts）
+    d.exec(`
+      CREATE INDEX IF NOT EXISTS idx_leads_created ON leads(created_at);
+      CREATE INDEX IF NOT EXISTS idx_leads_biz_created ON leads(business_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage, unsubscribed);
+      CREATE INDEX IF NOT EXISTS idx_leads_id_biz ON leads(id, business_id);
+      CREATE INDEX IF NOT EXISTS idx_outbox_status_due ON outbox(status, due_at);
+      CREATE INDEX IF NOT EXISTS idx_outbox_lead_status ON outbox(lead_id, status, channel, sent_at);
+      CREATE INDEX IF NOT EXISTS idx_outbox_sent_cover ON outbox(status, channel, sent_at, lead_id, step_key, id);
+      CREATE INDEX IF NOT EXISTS idx_activities_lead_created ON activities(lead_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_activities_created ON activities(created_at);
+    `);
     ready = true;
   }
   return d;
@@ -134,16 +151,175 @@ const toItem = (r: Row): OutboxItem => ({
 
 /* ------------------------------- leads ------------------------------- */
 
-export function listLeads(opts: { businessId?: string } = {}): Lead[] {
-  const rows = opts.businessId
-    ? db().prepare("SELECT * FROM leads WHERE business_id = ? ORDER BY created_at DESC").all(opts.businessId)
-    : db().prepare("SELECT * FROM leads ORDER BY created_at DESC").all();
+/**
+ * リードの絞り込み条件（すべて省略可。省略時は従来どおり全件）。
+ * 一覧画面は limit/offset でページ送りし、件数は countLeads() で数える（全件を JS に読み込まない）。
+ */
+export interface LeadQuery {
+  businessId?: string;
+  stage?: Lead["stage"];
+  status?: LeadStatus;
+  /** 会社名・担当・メール・電話・メモ・業態/ブランド/エリア（meta）の部分一致 */
+  q?: string;
+  /** meta の値の完全一致（例: { area: "甲府市", rank: "A" }） */
+  meta?: Record<string, string>;
+  /** true: Stage done（成約・完了）を除く */
+  excludeDone?: boolean;
+  /** stage_entered_at がこの値より前（ISO。停滞の判定用） */
+  stageEnteredBefore?: string;
+  /** true: メール・電話・LINE のどれも未登録 */
+  noContact?: boolean;
+  /** true: LINE 連携済み（line_id が userId） / false: 未連携 */
+  lineLinked?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+type SqlArg = string | number | null;
+const META_KEY = /^[A-Za-z0-9_]+$/;
+const likeArg = (q: string) => `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+
+function leadWhere(o: LeadQuery, a = ""): { sql: string; args: SqlArg[] } {
+  const p = a ? `${a}.` : "";
+  const where: string[] = [];
+  const args: SqlArg[] = [];
+  if (o.businessId) (where.push(`${p}business_id = ?`), args.push(o.businessId));
+  if (o.stage) (where.push(`${p}stage = ?`), args.push(o.stage));
+  if (o.status) (where.push(`${p}status = ?`), args.push(o.status));
+  if (o.excludeDone) where.push(`${p}stage != 'done'`);
+  if (o.stageEnteredBefore) (where.push(`${p}stage_entered_at < ?`), args.push(o.stageEnteredBefore));
+  if (o.noContact) where.push(`${p}email = '' AND ${p}phone = '' AND ${p}line_id = ''`);
+  if (o.lineLinked !== undefined) where.push(`${o.lineLinked ? "" : "NOT "}(${p}line_id GLOB 'U[0-9a-f]*')`);
+  for (const [k, v] of Object.entries(o.meta ?? {})) {
+    if (!META_KEY.test(k) || v === undefined || v === "") continue;
+    where.push(`CAST(json_extract(${p}meta, '$.${k}') AS TEXT) = ?`);
+    args.push(v);
+  }
+  const q = o.q?.trim();
+  if (q) {
+    const cols = ["company", "contact_name", "email", "phone", "notes"].map((c) => `${p}${c} LIKE ? ESCAPE '\\'`);
+    const metaCols = ["type", "brand", "area", "city"].map((k) => `json_extract(${p}meta, '$.${k}') LIKE ? ESCAPE '\\'`);
+    where.push(`(${[...cols, ...metaCols].join(" OR ")})`);
+    for (let i = 0; i < cols.length + metaCols.length; i++) args.push(likeArg(q));
+  }
+  return { sql: where.length ? "WHERE " + where.join(" AND ") : "", args };
+}
+
+const pageSql = (limit?: number, offset?: number) =>
+  limit != null ? ` LIMIT ${Math.max(0, Math.floor(limit))} OFFSET ${Math.max(0, Math.floor(offset ?? 0))}` : "";
+
+export function listLeads(opts: LeadQuery = {}): Lead[] {
+  const w = leadWhere(opts);
+  const rows = db().prepare(`SELECT * FROM leads ${w.sql} ORDER BY created_at DESC${pageSql(opts.limit, opts.offset)}`).all(...w.args);
   return (rows as Row[]).map(toLead);
+}
+
+/** listLeads と同じ条件での件数（ページ送り用）。 */
+export function countLeads(opts: LeadQuery = {}): number {
+  const w = leadWhere(opts);
+  return Number((db().prepare(`SELECT COUNT(*) AS n FROM leads ${w.sql}`).get(...w.args) as Row).n) || 0;
+}
+
+/** 件数の内訳（全体・ステージ別・成約・公式確認前・公式確認済み）を1回のクエリで数える。 */
+export function leadBreakdown(opts: LeadQuery = {}): {
+  total: number;
+  A: number;
+  B: number;
+  C: number;
+  done: number;
+  won: number;
+  unverified: number;
+  verified: number;
+  /** Stage B（フォロー中）または成約 */
+  deals: number;
+  /** meta.rank が A */
+  rankA: number;
+} {
+  const w = leadWhere(opts);
+  const r = db()
+    .prepare(
+      `SELECT COUNT(*) AS total, SUM(stage='A') AS A, SUM(stage='B') AS B, SUM(stage='C') AS C, SUM(stage='done') AS done,
+         SUM(status='won') AS won,
+         SUM(CAST(json_extract(meta,'$.verified') AS TEXT)='no') AS unverified,
+         SUM(CAST(json_extract(meta,'$.verified') AS TEXT)='yes') AS verified,
+         SUM(stage='B' OR status='won') AS deals,
+         SUM(CAST(json_extract(meta,'$.rank') AS TEXT)='A') AS rankA
+       FROM leads ${w.sql}`,
+    )
+    .get(...w.args) as Row;
+  const n = (k: string) => Number(r[k]) || 0;
+  return {
+    total: n("total"),
+    A: n("A"),
+    B: n("B"),
+    C: n("C"),
+    done: n("done"),
+    won: n("won"),
+    unverified: n("unverified"),
+    verified: n("verified"),
+    deals: n("deals"),
+    rankA: n("rankA"),
+  };
+}
+
+/** 進行中の案件（Stage B か、配信アイテムがあるリード）を新しい順に。ワールドの「進行中の案件」用。 */
+export function listActiveDeals(businessId: string, limit = 6): Lead[] {
+  const rows = db()
+    .prepare(
+      `SELECT * FROM leads l WHERE l.business_id = ? AND (l.stage = 'B' OR EXISTS (SELECT 1 FROM outbox o WHERE o.lead_id = l.id))
+       ORDER BY l.created_at DESC LIMIT ?`,
+    )
+    .all(businessId, Math.max(1, Math.floor(limit))) as Row[];
+  return rows.map(toLead);
+}
+
+/** meta のある項目の値の一覧（絞り込みの選択肢用。出現順は会社の新しい順）。 */
+export function distinctLeadMeta(key: string, opts: LeadQuery = {}): string[] {
+  if (!META_KEY.test(key)) return [];
+  const w = leadWhere(opts);
+  const rows = db()
+    .prepare(
+      `SELECT v FROM (SELECT CAST(json_extract(meta, '$.${key}') AS TEXT) AS v, MAX(created_at) AS t FROM leads ${w.sql} GROUP BY v)
+       WHERE v IS NOT NULL AND v != '' ORDER BY t DESC`,
+    )
+    .all(...w.args) as Row[];
+  return rows.map((r) => s(r.v));
 }
 
 export function getLead(id: string): Lead | null {
   const r = db().prepare("SELECT * FROM leads WHERE id = ?").get(id) as Row | undefined;
   return r ? toLead(r) : null;
+}
+
+/** 複数のリードをまとめて読む（1件ずつ getLead する N+1 を避ける）。見つからない ID は含まれない。 */
+export function getLeadsByIds(ids: Iterable<string>): Map<string, Lead> {
+  const out = new Map<string, Lead>();
+  const uniq = [...new Set(ids)].filter(Boolean);
+  for (let i = 0; i < uniq.length; i += 500) {
+    const chunk = uniq.slice(i, i + 500);
+    const rows = db().prepare(`SELECT * FROM leads WHERE id IN (${chunk.map(() => "?").join(",")})`).all(...chunk) as Row[];
+    for (const r of rows) out.set(s(r.id), toLead(r));
+  }
+  return out;
+}
+
+/** リード選択用の軽い検索（会社名・担当・メール・電話）。 */
+export function searchLeadOptions(
+  q: string,
+  opts: { limit?: number; excludeDone?: boolean; businessId?: string; lineLinked?: boolean } = {},
+): { id: string; label: string; businessId: string }[] {
+  const rows = listLeads({
+    q: q.trim() || undefined,
+    excludeDone: opts.excludeDone ?? true,
+    businessId: opts.businessId,
+    lineLinked: opts.lineLinked,
+    limit: Math.max(1, Math.min(100, opts.limit ?? 20)),
+  });
+  return rows.map((l) => ({ id: l.id, label: leadLabel(l), businessId: l.businessId }));
+}
+
+export function leadLabel(l: Pick<Lead, "company" | "contactName" | "email">): string {
+  return `${l.company}${l.contactName ? ` ${l.contactName}` : ""}${l.email ? ` <${l.email}>` : ""}`;
 }
 
 export function logActivity(leadId: string, text: string, at = new Date().toISOString()) {
@@ -248,13 +424,90 @@ export function updateNotes(leadId: string, notes: string) {
 
 /* ------------------------------- outbox ------------------------------- */
 
-export function listOutbox(opts: { status?: OutboxStatus; leadId?: string } = {}): OutboxItem[] {
+/**
+ * 配信キューの絞り込み条件（すべて省略可。省略時は従来どおり全件・期日の新しい順）。
+ * businessId / q / lead* の条件はリードと結合して絞る。
+ */
+export interface OutboxQuery {
+  status?: OutboxStatus;
+  statuses?: OutboxStatus[];
+  leadId?: string;
+  channel?: Channel;
+  businessId?: string;
+  /** 会社名・件名・本文の部分一致 */
+  q?: string;
+  /** due_at がこの値より前（ISO） */
+  dueBefore?: string;
+  /** 架電キュー等: 配信対象のリードだけ（配信停止・成約・Stage done を除く） */
+  activeLeadsOnly?: boolean;
+  order?: "due_desc" | "due_asc";
+  limit?: number;
+  offset?: number;
+}
+
+function outboxWhere(o: OutboxQuery): { sql: string; args: SqlArg[]; join: boolean } {
   const where: string[] = [];
-  const args: string[] = [];
-  if (opts.status) (where.push("status = ?"), args.push(opts.status));
-  if (opts.leadId) (where.push("lead_id = ?"), args.push(opts.leadId));
-  const sql = `SELECT * FROM outbox ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY due_at DESC`;
-  return (db().prepare(sql).all(...args) as Row[]).map(toItem);
+  const args: SqlArg[] = [];
+  let join = false;
+  if (o.status) (where.push("o.status = ?"), args.push(o.status));
+  if (o.statuses?.length) (where.push(`o.status IN (${o.statuses.map(() => "?").join(",")})`), args.push(...o.statuses));
+  if (o.leadId) (where.push("o.lead_id = ?"), args.push(o.leadId));
+  if (o.channel) (where.push("o.channel = ?"), args.push(o.channel));
+  if (o.dueBefore) (where.push("o.due_at < ?"), args.push(o.dueBefore));
+  if (o.businessId) (where.push("l.business_id = ?"), args.push(o.businessId), (join = true));
+  if (o.activeLeadsOnly) (where.push("l.unsubscribed = 0 AND l.stage != 'done' AND l.status != 'won'"), (join = true));
+  const q = o.q?.trim();
+  if (q) {
+    where.push("(l.company LIKE ? ESCAPE '\\' OR o.subject LIKE ? ESCAPE '\\' OR o.body LIKE ? ESCAPE '\\')");
+    args.push(likeArg(q), likeArg(q), likeArg(q));
+    join = true;
+  }
+  return { sql: where.length ? "WHERE " + where.join(" AND ") : "", args, join };
+}
+
+export function listOutbox(opts: OutboxQuery = {}): OutboxItem[] {
+  const w = outboxWhere(opts);
+  const sql = `SELECT o.* FROM outbox o ${w.join ? "JOIN leads l ON l.id = o.lead_id" : ""} ${w.sql} ORDER BY o.due_at ${
+    opts.order === "due_asc" ? "ASC" : "DESC"
+  }${pageSql(opts.limit, opts.offset)}`;
+  return (db().prepare(sql).all(...w.args) as Row[]).map(toItem);
+}
+
+/** listOutbox と同じ条件での件数（ページ送り・バッジ用）。 */
+export function countOutbox(opts: OutboxQuery = {}): number {
+  const w = outboxWhere(opts);
+  const sql = `SELECT COUNT(*) AS n FROM outbox o ${w.join ? "JOIN leads l ON l.id = o.lead_id" : ""} ${w.sql}`;
+  return Number((db().prepare(sql).get(...w.args) as Row).n) || 0;
+}
+
+/** 状態ごとの件数（タブのバッジ用）。 */
+export function countOutboxByStatus(opts: Omit<OutboxQuery, "status" | "statuses"> = {}): Record<OutboxStatus, number> {
+  const w = outboxWhere(opts);
+  const rows = db()
+    .prepare(`SELECT o.status AS k, COUNT(*) AS n FROM outbox o ${w.join ? "JOIN leads l ON l.id = o.lead_id" : ""} ${w.sql} GROUP BY o.status`)
+    .all(...w.args) as Row[];
+  const out: Record<OutboxStatus, number> = { draft: 0, approved: 0, sent: 0, skipped: 0 };
+  for (const r of rows) out[s(r.k) as OutboxStatus] = Number(r.n) || 0;
+  return out;
+}
+
+const LEAD_COLS = ["id", "business_id", "company", "contact_name", "email", "phone", "line_id", "source", "status", "stage", "stage_entered_at", "notes", "lost_reason", "unsubscribed", "meta", "created_at"];
+const LEAD_SELECT = LEAD_COLS.map((c) => `l.${c} AS l__${c}`).join(", ");
+
+/**
+ * 配信アイテムとそのリードを1回のクエリで読む（アイテムごとに getLead する N+1 を避ける）。
+ * リードが削除済みのアイテムは含まれない。
+ */
+export function listOutboxWithLeads(opts: OutboxQuery = {}): { item: OutboxItem; lead: Lead }[] {
+  const w = outboxWhere(opts);
+  const sql = `SELECT o.*, ${LEAD_SELECT} FROM outbox o JOIN leads l ON l.id = o.lead_id ${w.sql} ORDER BY o.due_at ${
+    opts.order === "due_asc" ? "ASC" : "DESC"
+  }${pageSql(opts.limit, opts.offset)}`;
+  return (db().prepare(sql).all(...w.args) as Row[]).map((r) => {
+    const lr: Row = {};
+    for (const c of LEAD_COLS) lr[c] = r[`l__${c}`];
+    return { item: toItem(r), lead: toLead(lr) };
+  });
 }
 
 export function getOutboxItem(id: string): OutboxItem | null {
@@ -382,24 +635,25 @@ export interface BusinessStat {
 }
 
 export function getBusinessStats(): BusinessStat[] {
-  const leads = listLeads();
-  const outbox = listOutbox({ status: "draft" });
-  const leadBiz = new Map(leads.map((l) => [l.id, l.businessId]));
-  const ids = new Set(leads.map((l) => l.businessId));
-  return [...ids].map((businessId) => {
-    const mine = leads.filter((l) => l.businessId === businessId);
-    return {
-      businessId,
-      total: mine.length,
-      byStage: {
-        A: mine.filter((l) => l.stage === "A").length,
-        B: mine.filter((l) => l.stage === "B").length,
-        C: mine.filter((l) => l.stage === "C").length,
-        won: mine.filter((l) => l.status === "won").length,
-      },
-      pendingDrafts: outbox.filter((o) => leadBiz.get(o.leadId) === businessId).length,
-    };
-  });
+  // 集計は SQL で（全リード・全ドラフトを JS に読み込まない）。並びは従来どおり「新しいリードがいる事業」から。
+  const d = db();
+  const rows = d
+    .prepare(
+      `SELECT business_id, COUNT(*) AS total, SUM(stage='A') AS A, SUM(stage='B') AS B, SUM(stage='C') AS C, SUM(status='won') AS won, MAX(created_at) AS latest
+       FROM leads GROUP BY business_id ORDER BY latest DESC`,
+    )
+    .all() as Row[];
+  const drafts = new Map(
+    (d.prepare("SELECT l.business_id AS b, COUNT(*) AS n FROM outbox o JOIN leads l ON l.id = o.lead_id WHERE o.status='draft' GROUP BY l.business_id").all() as Row[]).map(
+      (r) => [s(r.b), Number(r.n) || 0],
+    ),
+  );
+  return rows.map((r) => ({
+    businessId: s(r.business_id),
+    total: Number(r.total) || 0,
+    byStage: { A: Number(r.A) || 0, B: Number(r.B) || 0, C: Number(r.C) || 0, won: Number(r.won) || 0 },
+    pendingDrafts: drafts.get(s(r.business_id)) ?? 0,
+  }));
 }
 
 /* ------------------------------- デモ ------------------------------- */
@@ -435,36 +689,115 @@ export interface WorldStats {
 
 const RANKS: WorldStats["rank"][] = ["C", "B", "A", "S"];
 
-/** 経験値: リード登録3 / 承認待ちドラフト生成1 / 送信・実施5 / 成約50。事業ごとに計算する。 */
-export function getWorldStats(businessId?: string): WorldStats {
-  const leads = listLeads(businessId ? { businessId } : {});
-  const ids = new Set(leads.map((l) => l.id));
-  const items = listOutbox().filter((o) => ids.has(o.leadId));
-  const sentItems = items.filter((o) => o.status === "sent");
-  const won = leads.filter((l) => l.status === "won").length;
-  const drafts = items.filter((o) => o.status === "draft").length;
-  const xp = leads.length * 3 + items.length + sentItems.length * 5 + won * 50;
+interface WorldCounts {
+  leads: number;
+  won: number;
+  items: number;
+  sent: number;
+  drafts: number;
+  days: Set<string>;
+}
+
+const emptyCounts = (): WorldCounts => ({ leads: 0, won: 0, items: 0, sent: 0, drafts: 0, days: new Set() });
+
+function toWorldStats(c: WorldCounts): WorldStats {
+  const xp = c.leads * 3 + c.items + c.sent * 5 + c.won * 50;
   const level = Math.floor(xp / 40) + 1;
-  const days = new Set<string>();
-  for (const o of sentItems) if (o.sentAt) days.add(o.sentAt.slice(0, 10));
   let streak = 0;
   for (let i = 0; ; i++) {
     const day = new Date(Date.now() - i * DAY).toISOString().slice(0, 10);
-    if (days.has(day)) streak++;
+    if (c.days.has(day)) streak++;
     else if (i === 0) continue;
     else break;
   }
   return {
-    leads: leads.length,
-    drafts,
-    sent: sentItems.length,
-    won,
+    leads: c.leads,
+    drafts: c.drafts,
+    sent: c.sent,
+    won: c.won,
     xp,
     level,
     levelProgress: Math.round(((xp % 40) / 40) * 100),
     rank: RANKS[Math.min(RANKS.length - 1, Math.floor((level - 1) / 3))],
     streak,
   };
+}
+
+/**
+ * 全事業ぶんの WorldStats を1回の集計でまとめて作る（ワールド選択画面用。事業ごとに getWorldStats を繰り返さない）。
+ * total は getWorldStats()（全体）と同じ値、byBusiness.get(id) は getWorldStats(id) と同じ値。
+ */
+export function getAllWorldStats(): { total: WorldStats; byBusiness: Map<string, WorldStats> } {
+  const d = db();
+  const counts = new Map<string, WorldCounts>();
+  const get = (id: string) => {
+    let c = counts.get(id);
+    if (!c) counts.set(id, (c = emptyCounts()));
+    return c;
+  };
+  const total = emptyCounts();
+  for (const r of d.prepare("SELECT business_id AS b, COUNT(*) AS n, SUM(status='won') AS won FROM leads GROUP BY business_id").all() as Row[]) {
+    const c = get(s(r.b));
+    c.leads = Number(r.n) || 0;
+    c.won = Number(r.won) || 0;
+  }
+  for (const r of d
+    .prepare(
+      "SELECT l.business_id AS b, COUNT(*) AS n, SUM(o.status='sent') AS sent, SUM(o.status='draft') AS drafts FROM outbox o JOIN leads l ON l.id = o.lead_id GROUP BY l.business_id",
+    )
+    .all() as Row[]) {
+    const c = get(s(r.b));
+    c.items = Number(r.n) || 0;
+    c.sent = Number(r.sent) || 0;
+    c.drafts = Number(r.drafts) || 0;
+  }
+  for (const r of d
+    .prepare(
+      `SELECT DISTINCT l.business_id AS b, substr(o.sent_at, 1, 10) AS day FROM outbox o JOIN leads l ON l.id = o.lead_id
+       WHERE o.status='sent' AND o.sent_at IS NOT NULL AND o.sent_at != ''`,
+    )
+    .all() as Row[])
+    get(s(r.b)).days.add(s(r.day));
+  for (const c of counts.values()) {
+    total.leads += c.leads;
+    total.won += c.won;
+    total.items += c.items;
+    total.sent += c.sent;
+    total.drafts += c.drafts;
+    for (const x of c.days) total.days.add(x);
+  }
+  return { total: toWorldStats(total), byBusiness: new Map([...counts].map(([id, c]) => [id, toWorldStats(c)])) };
+}
+
+/** 経験値: リード登録3 / 承認待ちドラフト生成1 / 送信・実施5 / 成約50。事業ごとに計算する。 */
+export function getWorldStats(businessId?: string): WorldStats {
+  // 集計は SQL で（全リード・全配信を JS に読み込まない）。数え方は従来と同じ: 存在するリードに紐づく配信だけ。
+  const d = db();
+  const bw = businessId ? "WHERE l.business_id = ?" : "";
+  const bargs = businessId ? [businessId] : [];
+  const lr = d.prepare(`SELECT COUNT(*) AS n, SUM(l.status='won') AS won FROM leads l ${bw}`).get(...bargs) as Row;
+  const or = d
+    .prepare(`SELECT COUNT(*) AS n, SUM(o.status='sent') AS sent, SUM(o.status='draft') AS drafts FROM outbox o JOIN leads l ON l.id = o.lead_id ${bw}`)
+    .get(...bargs) as Row;
+  const c = emptyCounts();
+  c.leads = Number(lr.n) || 0;
+  c.won = Number(lr.won) || 0;
+  c.items = Number(or.n) || 0;
+  c.sent = Number(or.sent) || 0;
+  c.drafts = Number(or.drafts) || 0;
+  const dayRows = d
+    .prepare(
+      `SELECT DISTINCT substr(o.sent_at, 1, 10) AS day FROM outbox o JOIN leads l ON l.id = o.lead_id
+       WHERE o.status='sent' AND o.sent_at IS NOT NULL AND o.sent_at != '' ${businessId ? "AND l.business_id = ?" : ""}`,
+    )
+    .all(...bargs) as Row[];
+  for (const r of dayRows) c.days.add(s(r.day));
+  return toWorldStats(c);
+}
+
+/** 事業の WorldStats（未登録の事業は空の値）。 */
+export function worldStatsOf(all: ReturnType<typeof getAllWorldStats>, businessId: string): WorldStats {
+  return all.byBusiness.get(businessId) ?? toWorldStats(emptyCounts());
 }
 
 /* ------------------------ とことん871 候補の取り込み ------------------------ */
