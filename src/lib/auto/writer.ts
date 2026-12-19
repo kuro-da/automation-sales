@@ -22,6 +22,7 @@ import {
   offerOf,
   unverifiedLabels,
 } from "./wr-checks";
+import { experimentVariantFor, fillSubjectTemplate, variantPromptBlock, type AppliedVariant } from "./experiments"; // [experiments hook]
 
 interface WriterOutput {
   subject: string;
@@ -202,7 +203,22 @@ export async function personalizeDrafts(opts: { businessId?: string; limit: numb
       kept++;
       continue;
     }
+    // [experiments hook] A/Bテストの対象ならバリアントを割り当てる（無ければ終了済み実験の勝者の書き方）
+    let variant: AppliedVariant | null = null;
+    try {
+      variant = experimentVariantFor(item, lead);
+    } catch {
+      variant = null;
+    }
     if (!useAi) {
+      // [experiments hook] キー無しは件名テンプレだけ、検査に通る場合に限り適用
+      const subj = variant && item.channel !== "line"
+        ? fillSubjectTemplate(variant.variant.subjectTemplate, { company: lead.company, type: String(lead.meta.type ?? ""), area: String(lead.meta.city || lead.meta.area || ""), businessName: b.name, hook: b.hook })
+        : null;
+      if (subj && subj !== item.subject && !checkText(item, subj, item.body, lead, b, offer).length) {
+        updateOutboxText(item.id, subj, item.body);
+        clearReview(item.id);
+      }
       markPersonalized(item.id, "template", "APIキー未設定");
       kept++;
       continue;
@@ -211,7 +227,7 @@ export async function personalizeDrafts(opts: { businessId?: string; limit: numb
     try {
       const out = await generateStructured<WriterOutput>({
         system: SYSTEM,
-        userContent: buildPrompt(item, lead, b, offer, dates),
+        userContent: buildPrompt(item, lead, b, offer, dates) + variantPromptBlock(variant), // [experiments hook]
         toolName: "write_message",
         toolDescription: "清書した営業文面（件名と本文の中身）を返す",
         inputSchema: SCHEMA,

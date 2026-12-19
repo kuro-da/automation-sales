@@ -1,5 +1,6 @@
 "use server";
 
+import { onAppointmentStatusChanged } from "@/lib/auto/reminders";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getLead } from "@/lib/crm";
@@ -54,6 +55,7 @@ export async function appointmentStatusAction(form: FormData) {
   const status = str(form, "status") as AppointmentStatus;
   if (!["scheduled", "done", "no_show", "canceled"].includes(status)) return;
   setAppointmentStatus(str(form, "id"), status);
+  onAppointmentStatusChanged(str(form, "id"), status); // 不在・すっぽかし → 日程再調整の下書き（予約リンク付き）
   revalidatePath("/", "layout");
 }
 

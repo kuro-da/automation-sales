@@ -1,8 +1,10 @@
 /**
  * オートパイロットの定時チェック（Node.js ランタイム専用。instrumentation から読み込む）。
- * 10分ごとに maybeRunScheduled を呼ぶ。開発中のホットリロードで二重に動かないよう、タイマーは globalThis に1つだけ持つ。
+ * 10分ごとに maybeRunScheduled を呼ぶ。あわせてアポのリマインド（reminders.ts）と週次レポート（reports.ts・月曜8時）も確認する。開発中のホットリロードで二重に動かないよう、タイマーは globalThis に1つだけ持つ。
  */
 import { maybeRunScheduled } from "./orchestrator";
+import { sendDueReminders } from "./reminders";
+import { sendWeeklyReport } from "./reports";
 
 const INTERVAL_MS = 10 * 60_000;
 
@@ -17,6 +19,18 @@ export function startScheduler() {
       if (r?.started) console.log(`[autopilot] ${r.summary}`);
     } catch (e) {
       console.error("[autopilot] 定時チェックに失敗:", e instanceof Error ? e.message : e);
+    }
+    try {
+      const r = await sendDueReminders(new Date());
+      if (r.sent || r.dry || r.failed || r.resultDue || r.noShowDrafts) console.log(`[autopilot] ${r.summary}`);
+    } catch (e) {
+      console.error("[autopilot] リマインドに失敗:", e instanceof Error ? e.message : e);
+    }
+    try {
+      const r = await sendWeeklyReport(new Date());
+      if (r.sent) console.log(`[autopilot] 週次レポート ${r.weekStart}: ${r.message}`);
+    } catch (e) {
+      console.error("[autopilot] 週次レポートに失敗:", e instanceof Error ? e.message : e);
     }
   };
   if (g.__autopilotTimer) clearInterval(g.__autopilotTimer);

@@ -12,14 +12,18 @@
     "test:forms": "node scripts/form-fixture/run-test.mjs",
     "test:e2e": "tsx scripts/e2e.test.ts",
     "test:mail": "tsx scripts/mailbox.test.ts",
-    "test": "npm run test:e2e && npm run test:mail && npm run test:forms && npm run test:booking && npm run test:env && npm run test:line && npm run test:calls",
+    "test": "npm run test:e2e && npm run test:mail && npm run test:forms && npm run test:booking && npm run test:env && npm run test:line && npm run test:calls && npm run test:reminders && npm run test:import && npm run test:analytics",
     "test:booking": "tsx scripts/booking.test.ts",
     "test:calls": "tsx scripts/calls.test.ts",
     "test:line": "tsx scripts/line.test.ts",
-    "test:env": "tsx scripts/envfile.test.ts"
+    "test:env": "tsx scripts/envfile.test.ts",
+    "test:import": "tsx scripts/import.test.ts",
+    "test:reminders": "tsx scripts/reminders.test.ts",
+    "test:analytics": "tsx scripts/analytics.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.124.0",
+    "exceljs": "^4.4.0",
     "imapflow": "^2.15.1",
     "mailparser": "^3.15.6",
     "next": "^16.3.4",

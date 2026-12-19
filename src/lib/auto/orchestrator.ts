@@ -4,6 +4,7 @@
  * 全体: 期日ドラフト生成(runTick) → 個別化(writer) → 品質確認(reviewer) → 送信(sender) → 受信仕分け(inbox)
  * すべての工程は recordRun で agent_runs に残り、サイクル全体は agent "cycle" として記録される。
  */
+import { autoConcludeExperiments } from "./experiments";
 import { processLineEvents } from "./line";
 import { sendLine } from "./linesender";
 import { countSentToday, runTick } from "../crm";
@@ -149,6 +150,13 @@ export async function runDailyCycle(opts: { businessId?: string; dryRun?: boolea
         }
         return ok(created, `シーケンス: 期日が来たドラフトを${created}件生成（対象リード${leads}件）`);
       });
+
+      // A/Bテスト: 十分なデータが溜まった実験の勝者を確定（以後の文面の既定になる）
+      try {
+        autoConcludeExperiments();
+      } catch {
+        /* 実験の判定失敗はサイクルを止めない */
+      }
 
       const draftLimit = Math.max(20, plans.reduce((a, p) => a + p.daily.firstTouches * 3 + p.daily.calls, 0));
       await step("writer", scope, () => personalizeDrafts({ businessId: opts.businessId, limit: draftLimit }));

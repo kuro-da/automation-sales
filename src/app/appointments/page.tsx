@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BUSINESSES } from "@/lib/businesses";
 import { countMonthAppointments, getSettings, listAppointments, monthStartJst, type AppointmentStatus } from "@/lib/auto/store";
 import { leadOptions } from "@/lib/auto/inbox";
+import { needsResult } from "@/lib/auto/reminders";
 import { BizBadge, PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { appointmentStatusAction, manualAppointmentAction } from "../auto-actions/inbox-actions";
@@ -174,6 +175,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                     <td className="px-4 py-2.5 text-xs text-slate-700">{a.scheduledAt ? a.scheduledAt.slice(0, 16).replace("T", " ") : "未定"}</td>
                     <td className="px-4 py-2.5">
                       <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${STATUS_CLS[a.status]}`}>{STATUS_JA[a.status]}</span>
+                      {a.status === "scheduled" && needsResult(a.id) && <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">結果を記録</span>}
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex flex-wrap gap-1">

@@ -21,6 +21,7 @@ import {
   scoutModel,
   webSearchTool,
 } from "./web";
+import { scoutHintText } from "./learning"; // [learning hook]
 
 const SOURCE = "AI発掘（Web検索）";
 const PER_ROUND = 12; // 1回の検索で探す件数
@@ -133,6 +134,13 @@ export async function scoutLeads(businessId: string, opts: { count: number }): P
   let lastError = "";
 
   const baseRun = runCount(businessId);
+  // [learning hook] 実績の良い業種・エリアのヒント（奇数回目の検索で優先＝半分は新しい切り口を開拓）
+  let hints = "";
+  try {
+    hints = scoutHintText(businessId);
+  } catch {
+    hints = "";
+  }
   while (inserted.length < want && rounds < MAX_ROUNDS) {
     const focus = `run${baseRun + rounds + 1}`;
     rounds++;
@@ -155,6 +163,7 @@ export async function scoutLeads(businessId: string, opts: { count: number }): P
           rotation: baseRun + rounds,
           history: [...usedQueries, ...history].slice(0, 60),
           avoid: [...recentNames, ...inserted.map((x) => x.company)].slice(0, 150),
+          hints: (baseRun + rounds) % 2 === 1 ? hints : "", // [learning hook]
         }),
         tools: [webSearchTool(model, SEARCHES_PER_ROUND)],
         maxTokens: 10_000,
@@ -282,6 +291,7 @@ function searchPrompt(p: {
   rotation: number;
   history: string[];
   avoid: string[];
+  hints?: string; // [learning hook]
 }): string {
   return [
     `事業: ${p.bizName}`,
@@ -290,6 +300,7 @@ function searchPrompt(p: {
     `対象エリア: ${p.region}`,
     "",
     `この対象に当てはまる実在の事業者を、対象エリア内から${p.ask}件探してください。`,
+    ...(p.hints ? [p.hints, ""] : []), // [learning hook]
     `今回は切り口の番号 #${p.rotation} です。エリア内の市区町村と、対象に含まれる業種・業態のサブタイプを組み合わせ、番号ごとに違う組み合わせ（例: 番号が変われば別の市・別の業態）で検索してください。`,
     "",
     p.history.length ? `過去に使った検索語（これと重ならない検索をする）:\n${p.history.map((q) => `- ${q}`).join("\n")}` : "過去の検索語: なし",

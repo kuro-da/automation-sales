@@ -14,7 +14,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
-      <PageHeader title="リード" desc="全事業のリードを一覧で管理。登録すると Stage A の初回ドラフトが自動で作られます。" />
+      <PageHeader title="リード" desc="全事業のリードを一覧で管理。登録すると Stage A の初回ドラフトが自動で作られます。">
+        <Link href="/leads/import" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-brand-700">一括取り込み（CSV・Excel）</Link>
+      </PageHeader>
 
       <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
         <Link href="/leads" className={`rounded-full px-3.5 py-1.5 ${!biz ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
