@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getWorld } from "@/lib/worlds";
-import { countLeads, countOutbox, getWorldStats, leadBreakdown, listActiveDeals, listBusinessActivities, listLeads } from "@/lib/crm";
+import { countLeads, countOutbox, getWorldStats, listWorldArtVersions, leadBreakdown, listActiveDeals, listBusinessActivities, listLeads } from "@/lib/crm";
 import { buildMeeting } from "@/lib/meeting";
 import { buildTeam } from "@/lib/team";
 import { Flash } from "@/components/Flash";
 import { OfficeFloor } from "@/components/OfficeFloor";
-import { BossCard } from "@/components/BossCard";
+import { WorldParty } from "@/components/WorldParty";
 import { StageBadge, STATUS_LABEL } from "@/components/badges";
 import { importTokotonAction } from "../../actions";
 
@@ -43,10 +43,13 @@ export default async function WorldOfficePage({ params, searchParams }: { params
     { label: "受注 3件", done: s.won >= 3 },
   ];
   const active = listActiveDeals(id, 6);
+  const art = listWorldArtVersions();
 
   return (
     <div className="space-y-5">
       <Flash msg={msg} />
+
+      <WorldParty t={t} members={team} label={b.id === "meat" ? "とことん871" : t.title} artUrl={art[id] ? `/api/world-art/${id}?v=${encodeURIComponent(art[id])}` : undefined} />
 
       <OfficeFloor
         members={team}
@@ -132,9 +135,6 @@ export default async function WorldOfficePage({ params, searchParams }: { params
         <div className="mb-3">
           <div className="text-[10px] font-black tracking-widest text-slate-400">AI ROSTER</div>
           <div className="flex items-center gap-3"><h2 className="text-sm font-bold text-slate-800">AI社員名簿</h2><Link href={`/b/${id}/characters`} className="rounded-full border border-slate-300 px-3 py-0.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50">＋ キャラクター登録</Link></div>
-        </div>
-        <div className="mb-3">
-          <BossCard accent={t.accent} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {team.map((st, i) => (

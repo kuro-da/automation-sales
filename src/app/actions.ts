@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { getClient, hasApiKey, MODEL } from "@/lib/anthropic";
 import { getBusiness } from "@/lib/businesses";
 import { applyArtFile, importArtFolder } from "@/lib/artImport";
+import { shrinkForDisplay } from "@/lib/imageShrink";
 import {
   createLead,
   getLead,
@@ -254,7 +255,7 @@ export async function saveCharacterAction(form: FormData) {
   if (file instanceof File && file.size > 0) {
     if (!IMAGE_TYPES.includes(file.type)) charBack(form, "画像は PNG / JPEG / WebP / GIF にしてください");
     if (file.size > MAX_IMAGE) charBack(form, "画像は3MB以下にしてください");
-    image = { data: new Uint8Array(await file.arrayBuffer()), mime: file.type };
+    image = await shrinkForDisplay(new Uint8Array(await file.arrayBuffer()), file.type, "char");
   }
 
   const skills = [1, 2, 3]
@@ -302,7 +303,8 @@ export async function saveWorldArtAction(form: FormData) {
   const f = file as File;
   if (!IMAGE_TYPES.includes(f.type)) back("画像は PNG / JPEG / WebP / GIF にしてください");
   if (f.size > MAX_ART) back("画像は5MB以下にしてください");
-  saveWorldArt(id, new Uint8Array(await f.arrayBuffer()), f.type);
+  const small = await shrinkForDisplay(new Uint8Array(await f.arrayBuffer()), f.type, "thumb");
+  saveWorldArt(id, small.data, small.mime);
   revalidatePath("/", "layout");
   back("サムネイル画像を設定しました");
 }
@@ -333,7 +335,7 @@ export async function bulkImportArtAction(form: FormData) {
   const done: string[] = [];
   const skipped: string[] = [];
   for (const f of files) {
-    const r = applyArtFile(f.name, f.type, f.size, new Uint8Array(await f.arrayBuffer()));
+    const r = await applyArtFile(f.name, f.type, f.size, new Uint8Array(await f.arrayBuffer()));
     if (r.ok) done.push(r.label);
     else skipped.push(r.reason);
   }
@@ -343,7 +345,7 @@ export async function bulkImportArtAction(form: FormData) {
 /** プロジェクト内の assets/import フォルダ（取り込み用に変換済みのコピー）から一括取り込み。 */
 export async function importFromFolderAction() {
   await requireUser();
-  const { done, skipped } = importArtFolder(join(process.cwd(), "assets", "import"));
+  const { done, skipped } = await importArtFolder(join(process.cwd(), "assets", "import"));
   reportImport(done, skipped);
 }
 

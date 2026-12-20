@@ -89,3 +89,11 @@ export function buildTeam(b: Business, working: Lines, meeting: Lines): TeamMemb
   }
   return team.slice(0, 10); // オフィスの席は最大10名
 }
+
+/** 見せ場（パーティー表示・トップのキャラ帯）用の軽い名簿。セリフは不要なので空で組む。 */
+export function rosterOf(b: Business): Pick<TeamMember, "key" | "name" | "role" | "move" | "rarity" | "portrait" | "custom">[] {
+  const empty = {} as Lines;
+  return buildTeam(b, empty, empty)
+    .slice(0, 6)
+    .map(({ key, name, role, move, rarity, portrait, custom }) => ({ key, name, role, move, rarity, portrait, custom }));
+}

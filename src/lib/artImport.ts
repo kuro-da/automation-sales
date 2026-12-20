@@ -4,6 +4,7 @@ import { getBusiness } from "./businesses";
 import { CAST } from "./cast";
 import { listCharacters, saveCharacter, saveWorldArt } from "./crm";
 import { STAFF } from "./staff";
+import { shrinkForDisplay } from "./imageShrink";
 
 /** 画像一括取込の共通処理（/import-art の画面と npm run import:art の両方で使う） */
 export const MAX_CHAR_IMAGE = 3 * 1024 * 1024;
@@ -14,7 +15,7 @@ const MIME_OF: Record<string, string> = { png: "image/png", jpg: "image/jpeg", j
 export type ArtResult = { ok: true; label: string } | { ok: false; reason: string };
 
 /** 1ファイルを取り込む。ファイル名は {ワールドID}_{役割ID} または {ワールドID}_thumb。理由つきで結果を返す。 */
-export function applyArtFile(name: string, mime: string, size: number, data: Uint8Array): ArtResult {
+export async function applyArtFile(name: string, mime: string, size: number, data: Uint8Array): Promise<ArtResult> {
   const m = name.toLowerCase().match(/^([a-z0-9]+)_([a-z]+)\.(png|jpe?g|webp|gif)$/);
   if (!m) return { ok: false, reason: `${name}（ファイル名が規則と違います。例: oa_scout.png / oa_thumb.png）` };
   const biz = getBusiness(m[1]);
@@ -23,7 +24,8 @@ export function applyArtFile(name: string, mime: string, size: number, data: Uin
 
   if (m[2] === "thumb") {
     if (size > MAX_WORLD_ART) return { ok: false, reason: `${name}（5MBを超えています）` };
-    saveWorldArt(biz.id, data, mime);
+    const small = await shrinkForDisplay(data, mime, "thumb");
+    saveWorldArt(biz.id, small.data, small.mime);
     return { ok: true, label: `${biz.short}のサムネイル` };
   }
   const st = STAFF.find((s) => s.id === m[2]);
@@ -43,7 +45,7 @@ export function applyArtFile(name: string, mime: string, size: number, data: Uin
       stage: existing?.stage || st.stage,
       task: existing?.task || st.task(biz),
       skills: existing && existing.skills.length > 0 ? existing.skills : st.skills,
-      image: { data, mime },
+      image: await shrinkForDisplay(data, mime, "char"),
     },
     existing?.id,
   );
@@ -51,7 +53,7 @@ export function applyArtFile(name: string, mime: string, size: number, data: Uin
 }
 
 /** フォルダ内の画像をまとめて取り込む（only を渡すと、そのワールドIDのファイルだけ）。 */
-export function importArtFolder(dir: string, only?: string[]): { done: string[]; skipped: string[] } {
+export async function importArtFolder(dir: string, only?: string[]): Promise<{ done: string[]; skipped: string[] }> {
   const done: string[] = [];
   const skipped: string[] = [];
   for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
@@ -59,7 +61,7 @@ export function importArtFolder(dir: string, only?: string[]): { done: string[];
     if (!MIME_OF[ext]) continue;
     if (only && !only.includes(name.toLowerCase().split("_")[0])) continue;
     const buf = readFileSync(join(dir, name));
-    const r = applyArtFile(name, MIME_OF[ext], buf.length, new Uint8Array(buf));
+    const r = await applyArtFile(name, MIME_OF[ext], buf.length, new Uint8Array(buf));
     if (r.ok) done.push(r.label);
     else skipped.push(r.reason);
   }

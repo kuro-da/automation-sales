@@ -2,10 +2,10 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { allWorlds } from "@/lib/worlds";
 import { getAllWorldStats, listWorldArtVersions, worldStatsOf } from "@/lib/crm";
-import { STAFF } from "@/lib/staff";
+import { rosterOf } from "@/lib/team";
 import { worldBackground, worldFont } from "@/lib/worldArt";
 import { WorldIllustration } from "@/components/WorldIllustration";
-import { BossCard } from "@/components/BossCard";
+import { AllStars, PeekFan, type StarItem } from "@/components/AllStars";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,12 @@ export default function WorldSelectPage() {
   const all = getAllWorldStats();
   const total = all.total;
   const art = listWorldArtVersions();
+  const worlds = allWorlds();
+  const rosters = new Map(worlds.map((b) => [b.id, rosterOf(b)]));
+  // 画像のあるキャラ（登録・差し替え済み）を全ワールドから集めて帯に流す
+  const stars: StarItem[] = worlds.flatMap((b) =>
+    (rosters.get(b.id) ?? []).filter((m) => m.custom).map((m) => ({ key: `${b.id}-${m.key}`, name: m.name, portrait: m.portrait, world: b.theme.title, accent: b.theme.accent, accent2: b.theme.accent2 })),
+  );
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#05060d] text-white">
@@ -42,19 +48,11 @@ export default function WorldSelectPage() {
           どの世界で、営業する？
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm text-slate-400">事業ごとのワールドを選んでスタート。AI社員6名が、候補発掘から営業文の作成、進行管理までサポートします。</p>
-        <div className="mt-5 flex items-center justify-center -space-x-3">
-          {STAFF.map((s) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={s.id} src={`/staff/${s.id}-portrait.png`} alt={s.name} title={`${s.name}｜${s.role}`} className="h-12 w-12 rounded-full border-2 border-[#05060d] bg-amber-50 object-cover" />
-          ))}
-        </div>
-        <div className="mx-auto mt-6 max-w-md">
-          <BossCard variant="dark" />
-        </div>
+        <AllStars items={stars} />
       </section>
 
       <section className="relative mx-auto grid max-w-7xl gap-5 px-5 pb-16 pt-6 sm:grid-cols-2 sm:px-8 lg:grid-cols-3">
-        {allWorlds().map((b, i) => {
+        {worlds.map((b, i) => {
           const t = b.theme;
           const s = worldStatsOf(all, b.id);
           const style = { ...worldBackground(t), "--acc": t.accent } as CSSProperties;
@@ -74,6 +72,7 @@ export default function WorldSelectPage() {
               ) : (
                 <WorldIllustration t={t} className="pointer-events-none absolute right-0 top-10 h-[64%] w-[78%] opacity-95 transition duration-500 group-hover:scale-105" />
               )}
+              {(rosters.get(b.id) ?? []).some((m) => m.custom) && <PeekFan items={(rosters.get(b.id) ?? []).filter((m) => m.custom)} accent={t.accent} accent2={t.accent2} />}
               <span className="pointer-events-none absolute -right-2 -top-6 select-none text-[9rem] font-black leading-none text-white/[0.06]" style={worldFont(t)}>
                 {String(i + 1).padStart(2, "0")}
               </span>
