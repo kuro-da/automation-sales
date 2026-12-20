@@ -1,0 +1,59 @@
+.portal {background:#090e19;color:#fff;min-height:100vh}
+.header,.stats,.scene {max-width:1920px;margin:auto}
+.header,.header nav,.header h1 {display:flex;align-items:center;gap:1.3rem;flex-wrap:wrap}
+.header {padding:14px 3%;border-bottom:1px solid #dbc48a66}
+.header h1 {font: bold 16px Georgia,serif;letter-spacing:.15em;gap:12px}
+.header b {color:#ffdf9c;font:italic bold 23px Georgia;letter-spacing:-.09em}
+.boss {display:grid;grid-template-columns:50px auto;column-gap:9px;align-items:center;font:bold 18px "Yu Mincho",serif;color:#fff4d5}
+.boss::before {content:"";grid-row:span 2;width:48px;height:48px;background:url(/hikari.webp) center/cover;border:2px solid #e8c17e;border-radius:50%;box-shadow:0 0 12px #efb03c44}
+.boss span {color:#efc47a;font:bold 11px Georgia;letter-spacing:.22em}
+.header small {color:#efdaa6;font-size:12px}
+.header nav {margin-left:auto;font-size:13px}
+.header a:hover,.stats a:hover b {color:#ffdc8e}
+.scene {position:relative;overflow:clip;aspect-ratio:1672/941;container-type:inline-size;
+ background:linear-gradient(transparent 78%,#090e1999 96%,#090e19),url(/worlds.webp) center/100% 100%}
+.region {position:absolute;inset:0;text-align:center;color:white;pointer-events:none}
+.region::before {content:"";position:absolute;inset:0;clip-path:var(--area);pointer-events:auto}
+.region:is(:hover,:focus-visible) {z-index:2;outline:none}
+.label {position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);
+ width:18cqw;isolation:isolate;transition:scale .22s, color .22s,text-shadow .22s;transform-origin:0 0;
+ text-shadow:0 2px 4px black,0 0 9px #000}
+.label::before {content:'';position:absolute;inset:-55% -15%;z-index:-1;
+ background:radial-gradient(ellipse,#050913ed 5%,#070915bb 42%,transparent 71%)}
+.label em {display:none}.label small span {margin-left:.8em}.label small {display:block;color:#ffe2a0;font:bold max(11px,1.04cqw) sans-serif;letter-spacing:.12em}
+.label strong {display:block;font: 900 1.94cqw/1.38 "Yu Mincho","Hiragino Mincho ProN",serif;color:#fff2cf;-webkit-text-stroke:.035em #ffdf99;filter:drop-shadow(0 2px 0 #582607) drop-shadow(0 3px 3px #030209);text-wrap:balance}
+.region[data-world=web] strong {font-size:1.9cqw}
+.region[data-world=war] strong {font-size:3.3cqw;letter-spacing:.08em}
+.label::after {content:'';display:block;margin:.48cqw auto 0;width:60%;height:2px;
+ background:linear-gradient(90deg,transparent,#ffe7ac,transparent)}
+.region:is(:hover,:focus-visible)::before {background:radial-gradient(ellipse 17% 32% at var(--x) var(--y),#ffcb641f,transparent)}
+.region:is(:hover,:focus-visible) .label {scale:1.32;color:#fffbe2;text-shadow:0 2px 4px #160800,0 0 6px #ffbf42,0 0 16px #ff9800,0 0 32px #ff8300}
+.region[data-world=web]:is(:hover,:focus-visible) .label {left:88%;scale:1.24}
+.region:is(:hover,:focus-visible) .label::after {box-shadow:0 0 12px #ffc244;background:#ffe29a}
+.region:focus-visible .label {outline:3px solid white;outline-offset:2px}
+.stats {padding:22px 3% 50px}
+.stats h2 {font-size:16px;letter-spacing:.1em;margin-bottom:14px}
+.stats>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:18px}
+.stats a {display:grid;gap:6px;align-content:start;font-size:12px;color:#c5cbd7;border-top:1px solid #ffffff30;padding-top:12px}
+.stats b {font-size:16px;color:white}
+.stats i {height:2px}
+.stats img {width:100%;aspect-ratio:3;object-fit:cover}
+@media(max-width:800px){
+ .header {gap:10px;justify-content:space-between}
+ .header h1 {font-size:12px}
+ .header small {display:none}
+ .boss {font-size:14px;grid-template-columns:36px auto}
+ .boss::before {width:36px;height:36px}
+ .header nav {margin:0;width:100%;justify-content:space-between}
+ .label strong,.label small span,.label::after {display:none}
+ .label {width:16cqw;display:grid;place-items:center}
+ .label em {display:block;font: bold clamp(10px,3cqw,18px) sans-serif;white-space:nowrap}
+ .label::before {inset:-30% -20%}
+ .region[data-world=war] em {color:#ffedbe}
+ .label small {font-size:clamp(9px,2.5cqw,13px)}
+ .stats {padding-top:10px}
+ .stats>div {grid-template-columns:1fr 1fr;gap:12px}
+ .stats b {font-size:13px;text-wrap:balance}
+ .stats a {font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.label{transition:none}}
