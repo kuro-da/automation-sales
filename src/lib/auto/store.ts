@@ -62,11 +62,39 @@ export function autoDb() {
 
 /* ------------------------------ settings ------------------------------ */
 
+/**
+ * 事業のゴール（何を「成果」として数えるか）。
+ *  appointment … アポ（説明会・面談・診断報告など）
+ *  reservation … 予約（無料体験・来店予約）。予約ページ経由でアポと同じく数える
+ *  order       … 価格表・注文サイトからの注文（サンプル請求・初回発注）
+ *  both        … 注文を主、アポ（ヒアリング）を従に両方
+ */
+export type GoalType = "appointment" | "reservation" | "order" | "both";
+
+export const GOAL_LABEL: Record<GoalType, string> = {
+  appointment: "アポ",
+  reservation: "予約",
+  order: "注文",
+  both: "注文＋アポ",
+};
+
+export const GOAL_TYPES: GoalType[] = ["appointment", "reservation", "order", "both"];
+
+/** 注文を成果に数える事業か */
+export const goalHasOrders = (g: GoalType | undefined) => g === "order" || g === "both";
+/** アポ（予約）を成果に数える事業か */
+export const goalHasAppointments = (g: GoalType | undefined) => g !== "order";
+
 export interface BusinessTarget {
   enabled: boolean; // オートパイロットの対象にするか
-  monthlyAppointments: number; // 月間アポ目標
+  monthlyAppointments: number; // 月間アポ目標（reservation は予約の目標）
   region: string; // 候補発掘の対象エリア（例: 山梨県, 東京都23区）
   dailyScoutMax: number; // 1日に発掘する新規候補の上限
+  goal: GoalType; // 何を成果として数えるか
+  orderUrl: string; // 注文サイト・注文フォームのURL（order/both）
+  priceListUrl: string; // 価格表（PDF・ページ）のURL（order/both）
+  monthlyOrders: number; // 月間注文目標（order/both）
+  conversionLabel: string; // 成果の呼び名（例: 初回注文・サンプル請求・無料体験の予約）
 }
 
 export interface AutoSettings {
@@ -80,17 +108,47 @@ export interface AutoSettings {
 
 const DEFAULT_REGION: Record<string, string> = { meat: "山梨県" };
 
+/** 事業ごとのゴールの既定値（/autopilot/settings で変更できる） */
+export const DEFAULT_GOALS: Record<string, { goal: GoalType; conversionLabel: string; monthlyOrders: number }> = {
+  oa: { goal: "both", conversionLabel: "初回注文", monthlyOrders: 30 },
+  meat: { goal: "order", conversionLabel: "サンプル請求", monthlyOrders: 30 },
+  agency: { goal: "appointment", conversionLabel: "説明会・面談", monthlyOrders: 0 },
+  web: { goal: "appointment", conversionLabel: "無料診断の報告", monthlyOrders: 0 },
+  sports: { goal: "reservation", conversionLabel: "無料体験の予約", monthlyOrders: 0 },
+  food: { goal: "reservation", conversionLabel: "来店予約", monthlyOrders: 0 },
+};
+
+export function defaultTarget(businessId: string): BusinessTarget {
+  const b = getBusiness(businessId);
+  const g = DEFAULT_GOALS[businessId] ?? { goal: "appointment" as GoalType, conversionLabel: "アポ", monthlyOrders: 0 };
+  return {
+    enabled: !!b && !b.draft,
+    monthlyAppointments: 50,
+    region: DEFAULT_REGION[businessId] ?? "山梨県・東京都",
+    dailyScoutMax: 40,
+    goal: g.goal,
+    orderUrl: "",
+    priceListUrl: "",
+    monthlyOrders: g.monthlyOrders,
+    conversionLabel: g.conversionLabel,
+  };
+}
+
 export function defaultSettings(): AutoSettings {
   const targets: Record<string, BusinessTarget> = {};
-  for (const b of BUSINESSES) {
-    targets[b.id] = {
-      enabled: !b.draft,
-      monthlyAppointments: 50,
-      region: DEFAULT_REGION[b.id] ?? "山梨県・東京都",
-      dailyScoutMax: 40,
-    };
-  }
+  for (const b of BUSINESSES) targets[b.id] = defaultTarget(b.id);
   return { autopilot: false, runHour: 9, autoApprove: false, autoSend: false, groupMonthlyTarget: 200, targets };
+}
+
+/** 保存済みの事業設定に、後から足した項目（ゴール等）の既定値を補う（古い保存値でも壊れない）。 */
+function mergeTarget(base: BusinessTarget, saved: Partial<BusinessTarget> | undefined): BusinessTarget {
+  const t = { ...base, ...(saved ?? {}) };
+  if (!GOAL_TYPES.includes(t.goal)) t.goal = base.goal;
+  t.orderUrl = typeof t.orderUrl === "string" ? t.orderUrl : "";
+  t.priceListUrl = typeof t.priceListUrl === "string" ? t.priceListUrl : "";
+  t.monthlyOrders = Number.isFinite(Number(t.monthlyOrders)) ? Number(t.monthlyOrders) : base.monthlyOrders;
+  t.conversionLabel = typeof t.conversionLabel === "string" && t.conversionLabel.trim() ? t.conversionLabel : base.conversionLabel;
+  return t;
 }
 
 export function getSettings(): AutoSettings {
@@ -99,7 +157,9 @@ export function getSettings(): AutoSettings {
   if (!row?.value) return base;
   try {
     const saved = JSON.parse(row.value) as Partial<AutoSettings>;
-    return { ...base, ...saved, targets: { ...base.targets, ...(saved.targets ?? {}) } };
+    const targets: Record<string, BusinessTarget> = { ...base.targets };
+    for (const [id, t] of Object.entries(saved.targets ?? {})) targets[id] = mergeTarget(base.targets[id] ?? defaultTarget(id), t);
+    return { ...base, ...saved, targets };
   } catch {
     return base;
   }
@@ -324,6 +384,11 @@ export function logCall(leadId: string, outcome: CallOutcome, note = "", schedul
 }
 
 /* ------------------------------ helpers ------------------------------ */
+
+/** 事業のゴール設定（未登録の事業は既定値）。 */
+export function goalOf(businessId: string, settings = getSettings()): BusinessTarget {
+  return settings.targets[businessId] ?? defaultTarget(businessId);
+}
 
 export function activeBusinessIds(settings = getSettings()): string[] {
   return BUSINESSES.filter((b) => !b.draft && settings.targets[b.id]?.enabled).map((b) => b.id);

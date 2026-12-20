@@ -20,9 +20,9 @@ export const SESSION_TTL_SEC = 14 * 24 * 60 * 60;
 /* ------------------------------ 公開パス ------------------------------ */
 
 /** 完全一致で公開 */
-const PUBLIC_EXACT = new Set(["/login", "/api/line/webhook", "/api/health"]); // health は状態のみ（秘密・パスなし）
+const PUBLIC_EXACT = new Set(["/login", "/api/line/webhook", "/api/orders/webhook", "/api/health"]); // health は状態のみ（秘密・パスなし）
 /** この下（セグメント単位）を公開 */
-const PUBLIC_PREFIX = ["/book/", "/api/book/", "/api/unsubscribe/", "/_next/", "/staff/", "/login/"];
+const PUBLIC_PREFIX = ["/book/", "/go/", "/api/book/", "/api/unsubscribe/", "/api/calendar/", "/_next/", "/staff/", "/login/"];
 
 /** ログインなしで開けるパスか。末尾スラッシュは無視。`/bookx` のような前方一致の取り違えはしない。 */
 export function isPublicPath(pathname: string): boolean {

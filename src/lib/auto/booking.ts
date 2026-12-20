@@ -10,6 +10,7 @@ import { getBusiness, type Business } from "../businesses";
 import { getLead, logActivity, type Lead } from "../crm";
 import { sendMail } from "../mailer";
 import { autoDb, createAppointment, getAppointment, listAppointments, setAppointmentStatus, type Appointment } from "./store";
+import { emitAppointmentEvent } from "./notify";
 
 /* ------------------------------- schema ------------------------------- */
 
@@ -53,6 +54,8 @@ function secret(): string {
 
 const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64url");
 const sign = (payload: string) => createHmac("sha256", secret()).update(payload).digest("base64url");
+/** 予約リンクと同じ秘密鍵での HMAC 署名（注文リンク /go/ が使う。orders.ts） */
+export const signPayload = (payload: string) => sign(payload);
 
 /** 署名付きトークン（base64url(leadId.有効期限秒) + "." + HMAC-SHA256） */
 export function makeToken(leadId: string, now = new Date()): string {
@@ -473,6 +476,7 @@ export async function bookSlot(input: BookInput): Promise<BookResult> {
   }
 
   const changed = !!previous;
+  emitAppointmentEvent(changed ? "rescheduled" : "created", appointment.id, { previousAt: previous?.scheduledAt ?? null, previousId: previous?.id ?? null });
   logActivity(
     lead.id,
     changed
@@ -493,6 +497,7 @@ export async function cancelBooking(token: string, now = new Date()): Promise<{ 
   const cur = c.ctx.current;
   if (!cur) return { ok: false, message: "取り消す予約がありません。" };
   setAppointmentStatus(cur.id, "canceled");
+  emitAppointmentEvent("canceled", cur.id);
   db()
     .prepare("INSERT INTO booking_events (id, token_key, lead_id, kind, appointment_id, scheduled_at, created_at) VALUES (?,?,?,?,?,?,?)")
     .run(randomUUID(), key, c.ctx.lead.id, "cancel", cur.id, cur.scheduledAt, now.toISOString());

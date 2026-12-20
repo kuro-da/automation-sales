@@ -59,6 +59,7 @@ Note: `.claude/launch.json` はポート4322（autoPort）でdevサーバを起�
 - `orchestrator.ts` — 1日1サイクル（受信 → 発掘・調査 → 下書き → 清書 → 検査 → 送信 → フォーム）。二重実行ロックあり。`scheduler.ts` を `src/instrumentation.ts` から起動（`AUTOPILOT_DISABLED=1` で停止）。
 - 安全装置: 実メールは `MAIL_MODE=live` かつ設定の「自動送信」ON のときだけ。フォームは `FORM_MODE=live` も必要。調査前（meta.verified="no"）・配信停止・営業お断り・CAPTCHA は送らない。人が編集した下書きはAIが上書きしない。
 - `booking.ts` — 予約ページ `/book/[token]`（HMAC署名リンク・45日）。下書きに予約リンクを自動で入れ、相手が枠を選ぶと `createAppointment(source:"booking")`。受付枠は `/autopilot/booking`。
+- 事業ごとのゴール（`store.ts` の `BusinessTarget.goal`: appointment / reservation / order / both、注文URL・価格表URL・月間注文目標・成果の呼び名。`/autopilot/settings`）。既定 oa=both・meat=order・agency/web=appointment・sports/food=reservation。`orders.ts` — 注文の唯一の入口 `recordOrder()`（externalId で冪等、初回注文で meta.firstOrderAt・Stage A 取り下げ、won は明示時のみ）、計測リンク `orderLink()` → 公開 `/go/[token]`（クリック記録→utm/ref 付きで 302）、Webhook `/api/orders/webhook`（`ORDER_WEBHOOK_SECRET`、ref→メール→電話で照合）、画面 `/orders`。`goalLinks()` が文面（runTick・資料送付・架電）のリンクを出し分け、pacing/analytics/reports は注文を成果に数える。試験 `npm run test:orders`。
 - `mailboxes.ts` — 送信ボックス複数化（`SMTP_*`＝#1、`MAIL_ACCOUNTS` JSONで追加）、慣らし運転・担当固定・ドメイン間引き・失敗時自動停止・List-Unsubscribe。不達通知は `inbox.ts` が `recordBounce` してメールを無効化。管理は `/autopilot/mailboxes`。
 - `readiness.ts` — 本番稼働チェック（司令室上部）。設定の入力は `/setup`（`src/lib/envfile.ts` が .env.local を安全に更新。localhost のみ・`SETUP_LOCKED=1` で封鎖）。
 - `line.ts` / `linesender.ts` — LINE公式アカウント。Webhook `/api/line/webhook`（署名検証）、友だち追加＋連携コードでリードに userId を紐付け、連携済みにだけ自動送信。LINE主体の事業でも未連携ならメール・フォームで接触し友だち追加を案内。管理 `/autopilot/line`。
@@ -66,7 +67,7 @@ Note: `.claude/launch.json` はポート4322（autoPort）でdevサーバを起�
 - `importer.ts` — リスト一括取り込み `/leads/import`（CSV/TSV/.xlsx、Shift_JIS自動判定、列の自動割り当て、重複除外、取り消し可）。
 - `experiments.ts` / `analytics.ts` / `learning.ts` — 文面A/Bテスト（Thompson sampling・自動確定、writer に hook）、営業分析 `/analytics`（ファネル・内訳・最終接触アトリビューション）、学習（成果の良い業種・地域を scout にヒント）。実験管理 `/autopilot/experiments`。
 - `reminders.ts` / `reports.ts` — アポ前日18時・1時間前のリマインド、すっぽかし→再調整下書き、結果未記録の要対応、週次レポート（月曜8時 `REPORT_TO`）。scheduler の10分ごとの tick で実行。
-- 認証: `src/proxy.ts`（署名Cookieの楽観チェック）＋ `src/lib/auth.ts`（DBセッション、Server Action 先頭で `requireUser()`）。公開は `/book/**`・`/api/book/**`・`/api/unsubscribe/**`・`/api/line/webhook`・`/api/health`・`/login` のみ（`src/lib/auth-edge.ts`）。
+- 認証: `src/proxy.ts`（署名Cookieの楽観チェック）＋ `src/lib/auth.ts`（DBセッション、Server Action 先頭で `requireUser()`）。公開は `/book/**`・`/go/**`・`/api/orders/webhook`・`/api/book/**`・`/api/unsubscribe/**`・`/api/line/webhook`・`/api/health`・`/login` のみ（`src/lib/auth-edge.ts`）。
 - 運用: `npm run start:prod`、`scripts/ops/*.ps1`（自動起動・停止・状態・トンネル）、毎日バックアップ（`src/lib/backup.ts`、scheduler から）、手順は `docs/運用ガイド.md`。デモは `npm run demo`（:4323、架空データ、ログイン demo / demo-password-4323）。
 - 性能: 一覧はSQL側で絞り込み＋ページ送り（`Pager`）、リード選択は `LeadPicker`（`/api/leads/search`）。全件を JS に読み込む実装・行ごとの問い合わせ（N+1）を足さないこと。計測は `npm run perf -- --scale 10`。
 - 画面: `/autopilot`（司令室）, `/autopilot/settings`, `/appointments`, `/inbox`, `/calls`, `/forms`。server actions は `src/app/auto-actions/`。

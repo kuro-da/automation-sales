@@ -12,11 +12,14 @@ import { generateStructured, hasApiKey } from "../anthropic";
 import { getBusiness } from "../businesses";
 import { getLead, leadLabel, listLeads, logActivity, setStatus, setUnsubscribed, type Lead } from "../crm";
 import { autoDb, createAppointment, type AgentResult } from "./store";
+import { emitAppointmentEvent } from "./notify";
+import { markOrderIntent, orderReplyLines } from "./orders";
 
 /* ------------------------------- types ------------------------------- */
 
 export type InboundIntent =
   | "appointment_yes"
+  | "order_intent"
   | "interested_question"
   | "not_now"
   | "unsubscribe"
@@ -28,6 +31,7 @@ export type InboundChannel = "email" | "line" | "phone" | "form";
 
 export const INTENT_LABEL: Record<InboundIntent, string> = {
   appointment_yes: "アポOK",
+  order_intent: "注文希望",
   interested_question: "興味・質問",
   not_now: "今は不要",
   unsubscribe: "配信停止",
@@ -317,7 +321,7 @@ interface Classification {
   replyBody: string;
 }
 
-const INTENTS: InboundIntent[] = ["appointment_yes", "interested_question", "not_now", "unsubscribe", "negative", "auto_reply", "other"];
+const INTENTS: InboundIntent[] = ["appointment_yes", "order_intent", "interested_question", "not_now", "unsubscribe", "negative", "auto_reply", "other"];
 
 const CLASSIFY_SCHEMA = {
   type: "object" as const,
@@ -326,7 +330,7 @@ const CLASSIFY_SCHEMA = {
       type: "string",
       enum: INTENTS,
       description:
-        "appointment_yes=会う・訪問・説明会参加に同意、または日時を指定/選択した。interested_question=興味がある・質問・資料希望。not_now=今は不要・時期を改めて。unsubscribe=配信停止・今後の連絡不要。negative=明確な断り・苦情。auto_reply=自動返信・不在通知。other=上記以外。",
+        "appointment_yes=会う・訪問・説明会参加に同意、または日時を指定/選択した。order_intent=注文・発注・購入・サンプル請求をしたいと伝えている（「注文します」「発注したい」等）。interested_question=興味がある・質問・資料希望。not_now=今は不要・時期を改めて。unsubscribe=配信停止・今後の連絡不要。negative=明確な断り・苦情。auto_reply=自動返信・不在通知。other=上記以外。",
     },
     confidence: { type: "number", description: "0〜1 の確信度" },
     proposed_datetime: {
@@ -375,6 +379,8 @@ function heuristic(subject: string, body: string): Classification {
   else if (has(/配信停止|配信を停止|配信不要|送らないで|送信しないで|今後.{0,10}(不要|ご遠慮|控え)|unsubscribe|停止してください|リストから削除/i))
     intent = "unsubscribe";
   else if (has(/結構です|必要ありません|お断り|見送り|検討しておりません|興味(は|が)?(ありません|ない)|迷惑|不要です|営業お断り/)) intent = "negative";
+  else if (has(/(注文|発注|購入|サンプル(を)?(請求|希望))\s*(します|したい|させて|をお願い|お願いします|希望します|いたします|したく)/))
+    intent = "order_intent";
   else if (
     has(/(日程|伺|面談|打ち合わせ|打合せ|お会い|候補|ご来社|訪問|説明会|オンライン).{0,30}(お願い|可能|大丈夫|空いて|でしたら|問題ありません|希望|参加)/) ||
     (parseJpDatetime(t) && has(/お願いします|大丈夫|可能|空いて|希望/))
@@ -459,6 +465,15 @@ function templateReply(intent: InboundIntent, lead: Lead, proposedAt: string | n
   const to = `${lead.company}\n${lead.contactName ? `${lead.contactName}様` : "ご担当者様"}`;
   const sign = biz?.sender ?? "営業担当";
   const re = subject ? (subject.startsWith("Re:") ? subject : `Re: ${subject}`) : `${biz?.cta ?? "お打ち合わせ"}の件`;
+  if (intent === "order_intent") {
+    const links = orderReplyLines(lead);
+    return {
+      subject: re,
+      body: `${to}\n\nご返信いただきありがとうございます。ご注文のご意向、承りました。\n${
+        links.length ? `お手続きは下記から承ります。\n\n${links.join("\n\n")}\n\nご不明点は、本メールにご返信ください。` : "担当より、ご注文の手順を折り返しご連絡いたします。"
+      }\n\n${sign}`,
+    };
+  }
   if (intent === "appointment_yes") {
     return {
       subject: re,
@@ -583,9 +598,21 @@ export async function processOne(id: string): Promise<{ intent: InboundIntent; a
         notes: c.summary || msg.subject,
       });
       appointment = Boolean(appt);
+      emitAppointmentEvent("created", appt?.id);
       const t = c.replyBody ? { subject: c.replySubject || `Re: ${msg.subject}`, body: c.replyBody } : templateReply(c.intent, lead, c.proposedAt, msg.subject);
       replyId = insertReplyDraft(msg, lead, t.subject, t.body);
       action = `アポ登録${c.proposedAt ? `（${fmtJp(c.proposedAt)}）` : "（日時未定）"}＋確認返信ドラフト`;
+      break;
+    }
+    case "order_intent": {
+      markOrderIntent(lead.id, c.summary);
+      let t = c.replyBody ? { subject: c.replySubject || `Re: ${msg.subject}`, body: c.replyBody } : templateReply(c.intent, lead, null, msg.subject);
+      // AIの返信に注文リンクが無ければ足す（リンクは計測付き）
+      const links = orderReplyLines(lead);
+      const missing = links.filter((l) => !t.body.includes(l.split("\n").pop()!));
+      if (c.replyBody && missing.length) t = { ...t, body: `${t.body.trim()}\n\n${missing.join("\n\n")}` };
+      replyId = insertReplyDraft(msg, lead, t.subject, t.body);
+      action = `注文希望を記録＋${links.length ? "注文リンク付きの" : ""}返信ドラフトを作成（注文の記録は /orders）`;
       break;
     }
     case "interested_question": {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isLineUserId, lineInviteText } from "./auto/line";
-import { bookingUrl } from "./auto/booking";
+import { goalLinks } from "./auto/orders";
+import { getSettings } from "./auto/store";
 import { getDb } from "./db";
 import { crossSellTargets, getBusiness, mustBusiness } from "./businesses";
 import { buildDraft, stepsFor, type Stage } from "./sequences";
@@ -370,6 +371,18 @@ export function createLead(input: {
   return getLead(id)!;
 }
 
+/** リードの meta に値を足す（既存のキーは上書き、他は保持）。 */
+export function setLeadMeta(leadId: string, patch: Record<string, string | number>) {
+  const lead = getLead(leadId);
+  if (!lead) return;
+  db().prepare("UPDATE leads SET meta=? WHERE id=?").run(JSON.stringify({ ...lead.meta, ...patch }), leadId);
+}
+
+/** そのステージの未送信ドラフト（draft/approved）を取り下げる。 */
+export function skipPendingStage(leadId: string, stage: Stage) {
+  skipPending(leadId, stage);
+}
+
 function skipPending(leadId: string, stage: Stage) {
   db().prepare("UPDATE outbox SET status='skipped' WHERE lead_id=? AND stage=? AND status IN ('draft','approved')").run(leadId, stage);
 }
@@ -560,10 +573,13 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
   const ownTx = !d.isTransaction; // 呼び出し側が既にトランザクション中ならそのまま乗る
   if (ownTx) d.exec("BEGIN");
   let created = 0;
+  const settings = getSettings(); // 事業ごとのゴール（注文リンク・予約リンクの出し分け）。1回だけ読む
   try {
     for (const lead of active) {
       const biz = getBusiness(lead.businessId);
       if (!biz || lead.stage === "done") continue;
+      // 注文済みの相手には Stage A（アポ獲得・注文の売り込み）を続けない
+      if (lead.stage === "A" && lead.meta.firstOrderAt) continue;
       const steps = stepsFor(lead.stage);
       const existing = existingByLead.get(lead.id);
       const base = new Date(lead.stageEnteredAt).getTime();
@@ -580,9 +596,23 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
         const idx = steps.findIndex((x) => x.key === next.key);
         offer = targets[(idx + hash(lead.id)) % targets.length];
       }
-      const bookingLink = next.stage !== "C" ? bookingUrl(lead.id, asOf) : undefined;
+      // 予約リンク（アポ・予約）と注文／価格表の計測リンク（注文がゴールの事業）。Stage C は他事業の提案なので入れない
+      const links = next.stage !== "C" ? goalLinks(lead.id, biz.id, asOf, settings) : undefined;
       const invite = biz.primaryChannel === "line" && (channel === "email" || channel === "form") && next.stage !== "C" ? lineInviteText(lead.id) : "";
-      const draft = buildDraft({ business: biz, offer, company: lead.company, contactName: lead.contactName, step: next, channel, bookingLink, invite });
+      const draft = buildDraft({
+        business: biz,
+        offer,
+        company: lead.company,
+        contactName: lead.contactName,
+        step: next,
+        channel,
+        bookingLink: links?.bookingLink,
+        invite,
+        goal: links?.goal,
+        orderLink: links?.orderLink,
+        priceLink: links?.priceLink,
+        conversionLabel: links?.label,
+      });
       const dueAt = new Date(base + next.dayOffset * DAY).toISOString();
       insertOutbox.run(randomUUID(), lead.id, next.key, next.stage, channel, offer?.id ?? null, draft.subject, draft.body, unreachable ? "skipped" : "draft", dueAt, asOf.toISOString());
       insertActivity.run(

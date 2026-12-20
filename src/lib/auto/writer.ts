@@ -3,7 +3,7 @@
  * Claude で「その会社向け」の短い文面に清書する。APIキーが無ければテンプレのまま。
  * 1アイテムにつき1回だけ処理する（wr_personalized に記録）。
  */
-import type { AgentResult } from "./store";
+import { goalHasOrders, goalOf, type AgentResult } from "./store";
 import { generateStructured, hasApiKey } from "../anthropic";
 import { getBusiness, type Business } from "../businesses";
 import { getLead, listOutbox, logActivity, setOutboxStatus, updateOutboxText, type Lead, type OutboxItem, getOutboxItem } from "../crm";
@@ -94,6 +94,8 @@ function buildPrompt(item: OutboxItem, lead: Lead, b: Business, offer: Business 
   const purpose = step?.purpose ?? "first_contact";
   const research = leadResearch(lead);
   const banned = unverifiedLabels(b, offer);
+  // 注文がゴールの事業で、テンプレに注文リンクが入っているとき（Stage C の他事業提案は除く）
+  const orderGoal = !offer && goalHasOrders(goalOf(b.id).goal) && item.body.includes("/go/");
   return [
     `# 書く文面`,
     `- チャネル: ${
@@ -119,7 +121,12 @@ function buildPrompt(item: OutboxItem, lead: Lead, b: Business, offer: Business 
     businessBrief(offer ? "以前の接点の事業" : "送り手の事業", b),
     offer ? `\n${businessBrief("今回提案する事業", offer)}` : "",
     "",
-    DATE_PURPOSES.has(purpose)
+    orderGoal
+      ? `# ゴール（注文）
+この事業の成果は「${goalOf(b.id).conversionLabel}」（価格表・注文サイトからのお申し込み）です。呼びかけは「価格表をご覧ください／そのままお申し込みいただけます」とし、URL はシステムが本文の後に付けるので書かない。${
+          goalOf(b.id).goal === "both" ? `日程の候補は出さず、${b.cta}は「ご希望の場合は日程をお選びいただけます」程度に添える。` : "日程の候補は出さない。"
+        }`
+      : DATE_PURPOSES.has(purpose)
       ? `# 候補日時（使う場合はこの表記のまま2〜3個を番号付きで）\n${dates.map((d, i) => `${i + 1}. ${d}`).join("\n")}`
       : `# 呼びかけ\n日程は出さず、一言で返信できる質問にする。`,
     banned.length ? `\n# 絶対に触れない項目（未確認）\n${banned.join("、")}` : "",
@@ -133,11 +140,26 @@ function buildPrompt(item: OutboxItem, lead: Lead, b: Business, offer: Business 
     .join("\n");
 }
 
-function assemble(item: OutboxItem, lead: Lead, b: Business, out: WriterOutput): WriterOutput {
-  const main = out.body
+/** テンプレの「呼びかけ行＋URL」を取り出す（URL の直前の行が文章ならそれも返す） */
+function linkWithLead(body: string, url: string): { lead: string; url: string } {
+  const lines = body.split("\n");
+  const i = lines.findIndex((l) => l.trim() === url);
+  const prev = i > 0 ? lines[i - 1].trim() : "";
+  return { lead: prev && !/https?:\/\//.test(prev) ? prev : "", url };
+}
+
+export function assemble(item: OutboxItem, lead: Lead, b: Business, out: WriterOutput): WriterOutput {
+  let main = out.body
     .trim()
     .replace(/今後このようなご案内が不要[\s\S]*$/, "")
     .trim();
+  // テンプレに注文・価格表の計測リンク（/go/）があれば、AIが落としても呼びかけの行ごと必ず残す（予約リンクより先に）
+  const goBlocks = [...item.body.matchAll(/https?:\/\/\S+\/go\/[A-Za-z0-9._-]+/g)]
+    .map((m) => m[0])
+    .filter((url, i, all) => all.indexOf(url) === i && !main.includes(url))
+    .map((url) => linkWithLead(item.body, url))
+    .map((x) => (x.lead ? `${x.lead}\n${x.url}` : x.url));
+  if (goBlocks.length) main = `${main}\n\n${goBlocks.join("\n\n")}`;
   if (item.channel === "line") {
     const lineLink = item.body.match(/https?:\/\/\S+\/book\/[A-Za-z0-9._-]+/)?.[0];
     const lineMain = lineLink && !main.includes(lineLink) ? `${main}\n日程はこちらから: ${lineLink}` : main;
@@ -146,7 +168,12 @@ function assemble(item: OutboxItem, lead: Lead, b: Business, out: WriterOutput):
   const to = lead.contactName ? `${lead.company}\n${lead.contactName} 様` : `${lead.company}\nご担当者様`;
   // テンプレに予約リンクがあれば、AIが落としても必ず残す
   const link = item.body.match(/https?:\/\/\S+\/book\/[A-Za-z0-9._-]+/)?.[0];
-  const withBook = link && !main.includes(link) ? `${main}\n\nご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。\n${link}` : main;
+  // 注文リンクと並ぶとき（ゴール both）は「〜をご希望の場合は」の文言をテンプレから引き継ぐ
+  const bookLead = link && item.body.includes("/go/") ? linkWithLead(item.body, link).lead : "";
+  const withBook =
+    link && !main.includes(link)
+      ? `${main}\n\n${bookLead || "ご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。"}\n${link}`
+      : main;
   // LINE友だち追加の案内（連携コード付き）もAIが落としたら戻す
   const invite = item.body.match(/LINEでもご案内しています。[^\n]*\n友だち追加後にコード [A-Z0-9]{6} を送ってください。/)?.[0];
   const withLink = invite && !withBook.includes(invite) ? `${withBook}\n\n${invite}` : withBook;

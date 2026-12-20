@@ -8,7 +8,8 @@
  * どのテーブルも書き換えない。
  */
 import { cache } from "react";
-import { autoDb, getSettings, monthStartJst, CALL_OUTCOME_LABEL, type CallOutcome } from "./store";
+import { autoDb, getSettings, goalHasOrders, monthStartJst, CALL_OUTCOME_LABEL, type CallOutcome } from "./store";
+import { clickTotals, orderTotals } from "./orders";
 import { BUSINESSES } from "../businesses";
 import { SEQUENCE } from "../sequences";
 
@@ -50,7 +51,7 @@ export interface SegmentRow {
 }
 
 export interface FunnelStage {
-  key: "leads" | "researched" | "contacted" | "replied" | "appointment" | "done";
+  key: "leads" | "researched" | "contacted" | "replied" | "appointment" | "done" | "clicked" | "ordered";
   label: string;
   value: number;
 }
@@ -75,6 +76,8 @@ export interface AnalyticsReport {
     sendsPerAppointment: number | null;
     replyToAppointment: number | null; // アポ / 返信リード
     contactToReply: number | null;
+    /** 注文がゴールの事業（全体表示なら注文事業の合計）。無ければ null */
+    orders: { clickedLeads: number; clicks: number; orders: number; amount: number; target: number } | null;
   };
   breakdowns: Record<Dimension, SegmentRow[]>;
   series: PacePoint[];
@@ -392,6 +395,26 @@ export function getAnalytics(opts: { businessId?: string | null; period: Period;
     { key: "done", label: "実施済み", value: done },
   ];
 
+  // 注文がゴールの事業: 注文リンクを開いた → 注文 の段を足す（SQL で件数だけ数える）
+  const st = getSettings();
+  const orderBizIds = businessId
+    ? goalHasOrders(st.targets[businessId]?.goal) ? [businessId] : []
+    : BUSINESSES.filter((b) => !b.draft && goalHasOrders(st.targets[b.id]?.goal)).map((b) => b.id);
+  let orderKpi: AnalyticsReport["kpi"]["orders"] = null;
+  if (orderBizIds.length) {
+    const range = { since: period.from, until: period.to };
+    const c = businessId ? clickTotals({ ...range, businessId }) : clickTotals(range);
+    const o = businessId ? orderTotals({ ...range, businessId }) : orderTotals(range);
+    orderKpi = {
+      clickedLeads: c.leads,
+      clicks: c.clicks,
+      orders: o.orders,
+      amount: o.amount,
+      target: orderBizIds.reduce((a, id) => a + (st.targets[id]?.monthlyOrders ?? 0), 0),
+    };
+    funnel.push({ key: "clicked", label: "注文リンクを開いた", value: c.leads }, { key: "ordered", label: "注文", value: o.orders });
+  }
+
   // 日次推移と目標ペース
   const target = monthlyTarget(businessId);
   const perDay = new Map<string, number>();
@@ -437,6 +460,7 @@ export function getAnalytics(opts: { businessId?: string | null; period: Period;
       sendsPerAppointment: appts.length ? Math.round((sends / appts.length) * 10) / 10 : null,
       replyToAppointment: replied.size ? appts.length / replied.size : null,
       contactToReply: contacted.size ? replied.size / contacted.size : null,
+      orders: orderKpi,
     },
     breakdowns,
     series,

@@ -4,7 +4,8 @@ import { Flash } from "@/components/Flash";
 import { BUSINESSES } from "@/lib/businesses";
 import { getMailConfig } from "@/lib/mailer";
 import { planAll } from "@/lib/auto/pacing";
-import { getSettings } from "@/lib/auto/store";
+import { getSettings, GOAL_LABEL, GOAL_TYPES, goalHasOrders } from "@/lib/auto/store";
+import { orderSetupIssues } from "@/lib/auto/orders";
 import { saveAutopilotSettingsAction } from "../../auto-actions/autopilot-actions";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function AutopilotSettingsPage({ searchParams }: { searchPa
   const plan = new Map(businesses.map((p) => [p.businessId, p]));
 
   const active = businesses.filter((p) => p.enabled);
-  const sumTarget = BUSINESSES.filter((b) => !b.draft && s.targets[b.id]?.enabled).reduce((a, b) => a + (s.targets[b.id]?.monthlyAppointments ?? 0), 0);
+  const sumTarget = BUSINESSES.filter((b) => !b.draft && s.targets[b.id]?.enabled && s.targets[b.id]?.goal !== "order").reduce((a, b) => a + (s.targets[b.id]?.monthlyAppointments ?? 0), 0);
   // メールで本来必要な初回配信数（上限を考えない場合）と、フォロー分込みの1日送信量
   const wantedEmail = active
     .filter((p) => p.primaryChannel === "email")
@@ -41,6 +42,7 @@ export default async function AutopilotSettingsPage({ searchParams }: { searchPa
     warnings.push(
       `目標達成にはメール初回配信だけで1日約 ${wantedEmail} 通（フォロー込みで約 ${wantedEmail * 2} 通）が必要ですが、MAIL_DAILY_LIMIT は ${mail.dailyLimit} 通です。不足分は架電（人）で補う計画になります。上限を上げるか、架電体制を確保してください。`,
     );
+  warnings.push(...orderSetupIssues(s));
   if (sumTarget < s.groupMonthlyTarget) warnings.push(`有効な事業の目標合計（${sumTarget} 件）がグループ目標（${s.groupMonthlyTarget} 件）を下回っています。`);
 
   return (
@@ -103,7 +105,7 @@ export default async function AutopilotSettingsPage({ searchParams }: { searchPa
                 <tr>
                   <th className="py-2 pr-3 font-medium">対象</th>
                   <th className="py-2 pr-3 font-medium">事業</th>
-                  <th className="py-2 pr-3 font-medium">月間アポ目標</th>
+                  <th className="py-2 pr-3 font-medium">月間アポ・予約目標</th>
                   <th className="py-2 pr-3 font-medium">発掘エリア</th>
                   <th className="py-2 pr-3 font-medium">発掘上限/日</th>
                   <th className="py-2 font-medium">今の計画（1日）</th>
@@ -113,7 +115,8 @@ export default async function AutopilotSettingsPage({ searchParams }: { searchPa
                 {BUSINESSES.filter((b) => !b.draft).map((b) => {
                   const t = s.targets[b.id];
                   const p = plan.get(b.id);
-                  return (
+                  const goal = t?.goal ?? "appointment";
+                  return [
                     <tr key={b.id} className="border-t border-slate-100">
                       <td className="py-2 pr-3">
                         <input type="checkbox" name={`t.${b.id}.enabled`} defaultChecked={!!t?.enabled} className="h-4 w-4 accent-brand-600" />
@@ -135,13 +138,54 @@ export default async function AutopilotSettingsPage({ searchParams }: { searchPa
                       <td className="whitespace-nowrap py-2 text-xs text-slate-500">
                         {p ? `候補${p.daily.newLeads}・配信${p.daily.firstTouches}・架電${p.daily.calls}` : "—"}
                       </td>
-                    </tr>
-                  );
+                    </tr>,
+                    <tr key={`${b.id}-goal`}>
+                      <td />
+                      <td colSpan={5} className="pb-3 pr-3">
+                        <div className="flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                          <label>
+                            ゴール
+                            <select name={`t.${b.id}.goal`} defaultValue={goal} className="ml-1 rounded-lg border border-slate-300 px-2 py-1 text-sm text-slate-800">
+                              {GOAL_TYPES.map((g) => (
+                                <option key={g} value={g}>
+                                  {GOAL_LABEL[g]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            成果の呼び名
+                            <input name={`t.${b.id}.label`} defaultValue={t?.conversionLabel ?? ""} placeholder="例: 初回注文" className="ml-1 w-32 rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+                          </label>
+                          <label>
+                            月間注文目標
+                            <input name={`t.${b.id}.orders`} type="number" min={0} defaultValue={t?.monthlyOrders ?? 0} className="ml-1 w-20 rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+                          </label>
+                          <label className="min-w-0 flex-1">
+                            注文URL（注文サイト・フォーム）
+                            <input name={`t.${b.id}.orderUrl`} type="url" defaultValue={t?.orderUrl ?? ""} placeholder="https://" className="mt-0.5 block w-full min-w-48 rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+                          </label>
+                          <label className="min-w-0 flex-1">
+                            価格表URL（PDF・ページ）
+                            <input name={`t.${b.id}.priceUrl`} type="url" defaultValue={t?.priceListUrl ?? ""} placeholder="https://" className="mt-0.5 block w-full min-w-48 rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+                          </label>
+                          {p?.orders && (
+                            <span className="whitespace-nowrap">
+                              今月の{t?.conversionLabel || "注文"} {p.orders.actual}/{p.orders.target}
+                            </span>
+                          )}
+                          {!goalHasOrders(goal) && <span className="text-[11px] text-slate-400">注文URL・目標は「注文」「注文＋アポ」のときに使います</span>}
+                        </div>
+                      </td>
+                    </tr>,
+                  ];
                 })}
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-slate-400">「今の計画」は保存済みの設定で計算した値です。保存後に再計算されます。</p>
+          <p className="mt-3 text-xs text-slate-400">
+            「今の計画」は保存済みの設定で計算した値です。保存後に再計算されます。ゴールが「注文」「注文＋アポ」の事業は、文面に価格表・注文サイトへの計測リンク（/go/…）が入り、開いた回数と注文（/orders）を成果として数えます。「予約」は予約ページ経由でアポと同じく数えます。
+          </p>
         </section>
 
         <button className="rounded-lg bg-brand-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-brand-700">保存</button>

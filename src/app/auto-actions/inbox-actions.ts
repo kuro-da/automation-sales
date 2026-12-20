@@ -8,7 +8,8 @@ import { redirect } from "next/navigation";
 import { getLead } from "@/lib/crm";
 import { getBusiness } from "@/lib/businesses";
 import { ensureCallScript, recordCallOutcome, sessionQueue, type CachedScript, type CallOutcomeResult, type SessionLead } from "@/lib/auto/calls";
-import { createAppointment, recordRun, setAppointmentStatus, type AppointmentStatus } from "@/lib/auto/store";
+import { createAppointment, getAppointment, recordRun, setAppointmentStatus, type AppointmentStatus } from "@/lib/auto/store";
+import { emitAppointmentEvent, kindForStatus } from "@/lib/auto/notify";
 import { addManualInbound, linkInboundLead, processInbox, processOne, INTENT_LABEL } from "@/lib/auto/inbox";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -60,7 +61,10 @@ export async function appointmentStatusAction(form: FormData) {
   await requireUser();
   const status = str(form, "status") as AppointmentStatus;
   if (!["scheduled", "done", "no_show", "canceled"].includes(status)) return;
+  const before = getAppointment(str(form, "id"))?.status;
   setAppointmentStatus(str(form, "id"), status);
+  const kind = before !== status ? kindForStatus(status) : null;
+  if (kind) emitAppointmentEvent(kind, str(form, "id")); // 社内通知（キューに積むだけ・失敗しても止めない）
   onAppointmentStatusChanged(str(form, "id"), status); // 不在・すっぽかし → 日程再調整の下書き（予約リンク付き）
   revalidatePath("/", "layout");
 }
@@ -77,6 +81,7 @@ export async function manualAppointmentAction(form: FormData) {
     | "form"
     | "email_reply";
   const appt = createAppointment({ leadId, source, scheduledAt: str(form, "scheduledAt") || null, notes: str(form, "notes") });
+  emitAppointmentEvent("created", appt?.id);
   go("/appointments", appt ? `アポを登録しました（${appt.company ?? getLead(leadId)?.company ?? ""}）` : "登録できませんでした");
 }
 

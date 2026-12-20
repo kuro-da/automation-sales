@@ -9,8 +9,11 @@
  */
 import { randomUUID } from "node:crypto";
 import { autoDb, logCall, CALL_OUTCOME_LABEL, type CallOutcome } from "./store";
+import { emitAppointmentEvent } from "./notify";
 import { scheduleCallback } from "./inbox";
 import { bookingUrl } from "./booking";
+import { goalLinks } from "./orders";
+import { orderCta, PRICE_CTA } from "../sequences";
 import { checkText, dateOptions, markPersonalized, unverifiedLabels, errMsg } from "./wr-checks";
 import { generateStructured, hasApiKey, MODEL } from "../anthropic";
 import { getBusiness, type Business } from "../businesses";
@@ -201,6 +204,10 @@ export interface CallBrief {
   attempts: { calls: number; absentStreak: number };
   window: CallWindow & { fitNow: 0 | 1 | 2 };
   bookingUrl: string;
+  /** 注文がゴールの事業: その場で送れる注文・価格表の計測リンク（未設定なら undefined） */
+  orderUrl?: string;
+  priceUrl?: string;
+  conversionLabel?: string;
   notes: string;
 }
 
@@ -232,6 +239,7 @@ export function buildCallBrief(lead: Lead, now = new Date()): CallBrief {
   touches.sort((x, y) => y.at.localeCompare(x.at));
 
   const w = callWindowFor(lead);
+  const g = goalLinks(lead.id, lead.businessId, now);
   return {
     leadId: lead.id,
     company: lead.company,
@@ -255,6 +263,9 @@ export function buildCallBrief(lead: Lead, now = new Date()): CallBrief {
     attempts: { calls: logs.length, absentStreak: absentStreak(lead.id) },
     window: { ...w, fitNow: windowFit(w, now) },
     bookingUrl: bookingUrl(lead.id, now),
+    orderUrl: g.orderLink,
+    priceUrl: g.priceLink,
+    conversionLabel: g.orderLink || g.priceLink ? g.label : undefined,
     notes: lead.notes,
   };
 }
@@ -490,6 +501,9 @@ export async function aiCallScript(leadId: string, opts: { force?: boolean; now?
       `- 提供価値: ${b.offering}`,
       `- 入口の商材: ${b.hook}（${b.hookPitch}）`,
       `- ゴール: ${b.cta}`,
+      ...(brief.orderUrl || brief.priceUrl
+        ? [`- 注文の導線: 価格表・注文サイトのURLをメール/SMSで送れる。その場で「${brief.conversionLabel || "注文"}」を希望されたら、URLを送ると伝える（URLそのものは読み上げない）`]
+        : []),
       `- 安心材料の型: ${b.proof}`,
       ...(b.info ? [...b.info.company, ...b.info.product].filter(([, v]) => !v.includes("未確認")).map(([k, v]) => `- ${k}: ${v}`) : []),
       `- ガードレール: ${b.guardrails.join(" / ")}`,
@@ -580,6 +594,20 @@ function subjectFit(primary: string, fallback: string) {
   return primary.length <= 60 ? primary : fallback.slice(0, 60);
 }
 
+/** 資料送付メールの呼びかけ: 注文がゴールの事業は価格表・注文リンク（both は予約リンクも）、それ以外は予約リンク */
+function materialsCta(lead: Lead, b: Business, now: Date): string[] {
+  const g = goalLinks(lead.id, lead.businessId, now);
+  const out: string[] = [];
+  if (g.priceLink) out.push(PRICE_CTA, g.priceLink, "");
+  if (g.orderLink) out.push(orderCta(g.label), g.orderLink, "");
+  if (g.bookingLink) {
+    out.push(`ご検討の際は「${b.cta}」で、${lead.company}様の状況に合わせて要点だけご説明いたします。`);
+    out.push(g.orderLink || g.priceLink ? "ご希望の場合は、ご都合のよい日時をこちらからお選びいただけます。" : "ご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。");
+    out.push(g.bookingLink);
+  } else if (out.length) out.pop();
+  return out;
+}
+
 /** 資料送付で継続: お礼＋概要＋予約リンクのメール下書き */
 export function materialsDraft(lead: Lead, b: Business, now = new Date()): { subject: string; body: string } {
   return {
@@ -593,9 +621,7 @@ export function materialsDraft(lead: Lead, b: Business, now = new Date()): { sub
       `お話しした${b.offering}について、ご案内をお送りいたします。`,
       `${b.hookPitch}。`,
       "",
-      `ご検討の際は「${b.cta}」で、${lead.company}様の状況に合わせて要点だけご説明いたします。`,
-      "ご都合のよい日時は、こちらからそのままお選びいただけます（ご返信は不要です）。",
-      bookingUrl(lead.id, now),
+      ...materialsCta(lead, b, now),
       "",
       "ご不明点は、このメールにご返信いただければ担当よりお答えいたします。",
       "",
@@ -690,6 +716,7 @@ export function recordCallOutcome(input: {
         .prepare("SELECT id FROM appointments WHERE lead_id=? AND status!='canceled' ORDER BY created_at DESC LIMIT 1")
         .get(lead0.id) as Row | undefined;
       res.appointmentId = appt ? s(appt.id) : null;
+      emitAppointmentEvent("created", res.appointmentId);
       skipPendingCalls(lead0.id, item.id);
       const lead = getLead(lead0.id)!;
       if (b) {

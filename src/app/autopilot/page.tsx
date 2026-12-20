@@ -5,7 +5,8 @@ import { STAFF, type Staff } from "@/lib/staff";
 import { getMailConfig } from "@/lib/mailer";
 import { planAll, type Pace, type PaceStatus } from "@/lib/auto/pacing";
 import { cycleStatus } from "@/lib/auto/orchestrator";
-import { businessName, getSettings, listAgentRuns, type AgentName, type AgentRun } from "@/lib/auto/store";
+import { businessName, getSettings, GOAL_LABEL, listAgentRuns, monthStartJst, type AgentName, type AgentRun } from "@/lib/auto/store";
+import { countClicksByBusiness } from "@/lib/auto/orders";
 import { runCycleAction } from "../auto-actions/autopilot-actions";
 import { readiness, type CheckLevel } from "@/lib/auto/readiness";
 
@@ -56,7 +57,8 @@ function Bar({ value, target, projected, color }: { value: number; target: numbe
   );
 }
 
-function BusinessCard({ p, running }: { p: Pace; running: boolean }) {
+function BusinessCard({ p, running, clicks }: { p: Pace; running: boolean; clicks?: { order: number; price: number; leads: number } }) {
+  const unit = p.goal === "order" ? p.conversionLabel || "注文" : p.goal === "both" ? "成果" : p.goal === "reservation" ? "予約" : "アポ";
   const st = STATUS[p.status];
   return (
     <section className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${p.enabled ? "border-slate-200" : "border-dashed border-slate-300 opacity-70"}`}>
@@ -64,20 +66,31 @@ function BusinessCard({ p, running }: { p: Pace; running: boolean }) {
       <div className="space-y-3 p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="font-bold text-slate-900">{p.name}</h3>
+            <h3 className="font-bold text-slate-900">
+              {p.name}
+              <span className={`ml-2 rounded px-1.5 py-0.5 align-middle text-[10px] font-bold ${p.orders ? "bg-orange-100 text-orange-800" : "bg-slate-100 text-slate-600"}`}>
+                ゴール: {GOAL_LABEL[p.goal]}
+              </span>
+            </h3>
             <p className="text-[11px] text-slate-400">{p.enabled ? `初回接触: ${p.primaryChannel === "email" ? "メール（自動送信可）" : "LINE（人が送信）"}` : "オートパイロット対象外"}</p>
           </div>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${st.chip}`}>{st.label}</span>
         </div>
         <div className="flex items-baseline gap-2">
           <span className="text-3xl font-black text-slate-900">{p.actual}</span>
-          <span className="text-sm text-slate-500">/ {p.target} 件</span>
+          <span className="text-sm text-slate-500">/ {p.target} 件{p.goal !== "appointment" ? `（${unit}）` : ""}</span>
           <span className="ml-auto text-xs text-slate-500">月末見込み <b className="text-slate-800">{p.projected}</b> 件</span>
         </div>
         <Bar value={p.actual} target={p.target} projected={p.projected} color={st.bar} />
         <p className="text-[11px] text-slate-500">
-          残り {p.remaining} 件 ÷ 残り営業日 {p.bizDaysLeft} 日 = 1日 <b>{r1(p.perDayNeeded)}</b> 件のアポが必要
+          残り {p.remaining} 件 ÷ 残り営業日 {p.bizDaysLeft} 日 = 1日 <b>{r1(p.perDayNeeded)}</b> 件の{unit}が必要
         </p>
+        {p.orders && (
+          <div className="rounded-xl bg-orange-50 px-3 py-2 text-[11px] text-orange-900">
+            <b>注文</b>（今月）: 価格表を開いた {clicks?.price ?? 0}回・注文サイトを開いた {clicks?.order ?? 0}回 → {p.conversionLabel || "注文"} <b>{p.orders.actual}</b> / {p.orders.target} 件
+            {p.goal === "both" && <span className="ml-1">・アポ {p.appointments.actual} / {p.appointments.target} 件</span>}
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2 text-center">
           {[
             ["新規候補", p.daily.newLeads, "AI"],
@@ -165,6 +178,7 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
   const { msg, ok } = await searchParams;
   const settings = getSettings();
   const { businesses, group } = planAll();
+  const clicksByBiz = countClicksByBusiness(monthStartJst());
   const status = cycleStatus();
   const runs = listAgentRuns({ limit: 300 });
   const mail = getMailConfig();
@@ -199,6 +213,7 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
 
       <nav className="flex flex-wrap gap-2 text-xs font-bold">
         {[
+          ["/guide", "使い方ガイド"],
           ["/autopilot/settings", "目標・自動化の設定"],
           ["/autopilot/booking", "予約ページの受付枠"],
           ["/autopilot/mailboxes", "送信元メールボックス"],
@@ -209,11 +224,14 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
           ["/analytics", "営業分析"],
           ["/autopilot/experiments", "A/Bテスト"],
           ["/leads/import", "リスト一括取り込み"],
+          ["/orders", "注文"],
+          ["/autopilot/integrations-out", "外部連携（カレンダー・通知）"],
           ["/autopilot/reminders", "リマインド"],
           ["/reports/weekly", "週次レポート"],
           ["/calls", "架電リスト"],
           ["/inbox", "受信箱"],
           ["/appointments", "アポ一覧"],
+          ["/orders", "注文"],
         ].map(([href, label]) => (
           <Link key={href} href={href} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:border-brand-400 hover:text-brand-700">
             {label}
@@ -247,6 +265,11 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
             </div>
             <p className="mt-1 text-sm text-slate-300">
               今のペースの月末見込み <b className="text-white">{group.projected}</b> 件・残り営業日 {businesses[0]?.bizDaysLeft ?? 0} 日
+              {group.orders != null && businesses.some((b) => b.orders) && (
+                <>
+                  ・今月の注文 <b className="text-white">{group.orders}</b> 件
+                </>
+              )}
             </p>
           </div>
           <div className="grid grid-cols-3 gap-3 text-center">
@@ -270,7 +293,7 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
       {/* 事業ごと */}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {businesses.map((p) => (
-          <BusinessCard key={p.businessId} p={p} running={status.running} />
+          <BusinessCard key={p.businessId} p={p} running={status.running} clicks={clicksByBiz[p.businessId]} />
         ))}
       </div>
 

@@ -6,13 +6,23 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { BUSINESSES } from "@/lib/businesses";
 import { cycleStatus, runDailyCycle, markTodayRun } from "@/lib/auto/orchestrator";
-import { getSettings, saveSettings, type AutoSettings } from "@/lib/auto/store";
+import { defaultTarget, getSettings, GOAL_TYPES, saveSettings, type AutoSettings, type GoalType } from "@/lib/auto/store";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const on = (f: FormData, k: string) => f.get(k) === "on" || f.get(k) === "1";
 const int = (f: FormData, k: string, min: number, max: number, fallback: number) => {
   const v = Math.round(Number(str(f, k)));
   return Number.isFinite(v) && str(f, k) !== "" ? Math.min(max, Math.max(min, v)) : fallback;
+};
+
+/** http(s) の URL だけ保存する（それ以外・空は空文字） */
+const httpUrl = (v: string) => {
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : "";
+  } catch {
+    return "";
+  }
 };
 
 function back(path: string, msg: string, ok = true): never {
@@ -37,8 +47,15 @@ export async function saveAutopilotSettingsAction(form: FormData) {
   const targets: AutoSettings["targets"] = { ...cur.targets };
   for (const b of BUSINESSES) {
     if (b.draft) continue;
-    const prev = cur.targets[b.id];
+    const prev = cur.targets[b.id] ?? defaultTarget(b.id);
+    const goalRaw = str(form, `t.${b.id}.goal`);
     targets[b.id] = {
+      ...prev,
+      goal: (GOAL_TYPES as string[]).includes(goalRaw) ? (goalRaw as GoalType) : prev.goal,
+      conversionLabel: str(form, `t.${b.id}.label`).slice(0, 40) || prev.conversionLabel,
+      monthlyOrders: int(form, `t.${b.id}.orders`, 0, 10_000, prev.monthlyOrders),
+      orderUrl: httpUrl(str(form, `t.${b.id}.orderUrl`)),
+      priceListUrl: httpUrl(str(form, `t.${b.id}.priceUrl`)),
       enabled: on(form, `t.${b.id}.enabled`),
       monthlyAppointments: int(form, `t.${b.id}.target`, 0, 10_000, prev?.monthlyAppointments ?? 50),
       region: str(form, `t.${b.id}.region`) || prev?.region || "",

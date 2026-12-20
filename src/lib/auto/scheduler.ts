@@ -28,6 +28,14 @@ export function startScheduler() {
       console.error("[backup] 失敗:", e instanceof Error ? e.message : e);
     }
     try {
+      // アポ通知の再送と、朝の「今日のアポ」一覧
+      const { processNotifyQueue } = await import("./notify");
+      const r = await processNotifyQueue(new Date());
+      if (r.sent || r.failed || r.daily) console.log(`[notify] 送信${r.sent}・再送待ち${r.retried}・失敗${r.failed}`);
+    } catch (e) {
+      console.error("[notify] 失敗:", e instanceof Error ? e.message : e);
+    }
+    try {
       const r = await sendDueReminders(new Date());
       if (r.sent || r.dry || r.failed || r.resultDue || r.noShowDrafts) console.log(`[autopilot] ${r.summary}`);
     } catch (e) {

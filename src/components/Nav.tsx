@@ -15,9 +15,11 @@ const Icon = ({ d }: { d: string }) => (
 
 const MAIN: { href: string; label: string; icon: ReactNode; match: (p: string) => boolean }[] = [
   { href: "/", label: "ワールド選択", icon: <Icon d="M12 2l3 7 7 .8-5.3 4.7 1.6 7.2L12 18l-6.3 3.7 1.6-7.2L2 9.8 9 9z" />, match: (p) => p === "/" || p.startsWith("/b/") },
+  { href: "/guide", label: "使い方", icon: <Icon d="M2 4h6a4 4 0 014 4v13a3 3 0 00-3-3H2zM22 4h-6a4 4 0 00-4 4v13a3 3 0 013-3h7z" />, match: (p) => p.startsWith("/guide") },
   { href: "/dashboard", label: "ダッシュボード", icon: <Icon d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10" />, match: (p) => p.startsWith("/dashboard") },
   { href: "/autopilot", label: "オートパイロット", icon: <Icon d="M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z" />, match: (p) => p.startsWith("/autopilot") },
   { href: "/appointments", label: "アポ", icon: <Icon d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM9 16l2 2 4-4" />, match: (p) => p.startsWith("/appointments") },
+  { href: "/orders", label: "注文", icon: <Icon d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0" />, match: (p) => p.startsWith("/orders") },
   { href: "/inbox", label: "受信", icon: <Icon d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13l3.5 7v6a2 2 0 01-2 2H4a2 2 0 01-2-2v-6z" />, match: (p) => p.startsWith("/inbox") },
   { href: "/calls", label: "架電リスト", icon: <Icon d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z" />, match: (p) => p.startsWith("/calls") },
   { href: "/forms", label: "フォーム送信", icon: <Icon d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5" />, match: (p) => p.startsWith("/forms") },

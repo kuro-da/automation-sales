@@ -148,8 +148,16 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="ファネル" desc="期間内に起きた件数（括弧は前の段からの割合）。新規・調査済みは期間内に登録されたリード。">
-          <FunnelChart stages={r.funnel} />
+          <FunnelChart stages={r.funnel.filter((x) => x.key !== "clicked" && x.key !== "ordered")} />
         </Card>
+        {r.kpi.orders && (
+          <Card
+            title="注文ファネル"
+            desc={`価格表・注文サイトがゴールの事業。接触 → 計測リンク（/go/）を開いたリード → 注文（Webhook・手入力）。注文金額 ${fmt(r.kpi.orders.amount)} 円・月間注文目標 ${fmt(r.kpi.orders.target)} 件。`}
+          >
+            <FunnelChart stages={r.funnel.filter((x) => x.key === "contacted" || x.key === "clicked" || x.key === "ordered")} />
+          </Card>
+        )}
         <Card title="アポの累計と目標ペース" desc="月間目標を日割りした累計と比べます（キャンセルを除く）。">
           <PaceChart points={r.series} />
         </Card>

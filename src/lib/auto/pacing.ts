@@ -6,7 +6,18 @@
 import { BUSINESSES, getBusiness } from "../businesses";
 import { countSentToday } from "../crm";
 import { mailCapacityToday } from "./mailboxes";
-import { autoDb, countMonthAppointments, countMonthAppointmentsByBusiness, getSettings, type AutoSettings } from "./store";
+import { countMonthOrders, countMonthOrdersByBusiness, countOrdersByBusiness } from "./orders";
+import {
+  autoDb,
+  countMonthAppointments,
+  countMonthAppointmentsByBusiness,
+  defaultTarget,
+  getSettings,
+  goalHasAppointments,
+  goalHasOrders,
+  type AutoSettings,
+  type GoalType,
+} from "./store";
 
 const DAY = 86_400_000;
 const LOOKBACK_DAYS = 60;
@@ -42,8 +53,15 @@ export interface Pace {
   hex: string;
   enabled: boolean;
   primaryChannel: "email" | "line";
+  /** 事業のゴール。target/actual は「成果」の数: appointment/reservation=アポ（予約）、order=注文、both=アポ＋注文 */
+  goal: GoalType;
+  conversionLabel: string;
   target: number;
   actual: number;
+  /** アポ（予約）の内訳（order のときは目標0） */
+  appointments: { target: number; actual: number; projected: number; status: PaceStatus };
+  /** 注文の内訳（order/both のときだけ） */
+  orders: { target: number; actual: number; projected: number; status: PaceStatus } | null;
   remaining: number;
   bizDaysTotal: number;
   bizDaysElapsed: number; // 今日より前の営業日
@@ -66,9 +84,10 @@ export interface Pace {
 
 export interface GroupPace {
   target: number;
-  actual: number;
+  actual: number; // 今月のアポ（予約）合計
   projected: number;
   status: PaceStatus;
+  orders?: number; // 今月の注文合計（注文がゴールの事業）
 }
 
 /* ------------------------------ 日付（JST） ------------------------------ */
@@ -235,7 +254,13 @@ interface Ctx {
   formLimit: number;
   emailBusinesses: number;
   /** planAll で全事業ぶんを先にまとめて数えたもの（無ければ事業ごとに数える） */
-  bulk?: { since: string; observed: Map<string, Observed>; monthAppointments: Record<string, number> };
+  bulk?: {
+    since: string;
+    observed: Map<string, Observed>;
+    monthAppointments: Record<string, number>;
+    monthOrders: Record<string, number>;
+    recentOrders: Record<string, number>;
+  };
 }
 
 function context(now = new Date()): Ctx {
@@ -250,9 +275,16 @@ function context(now = new Date()): Ctx {
 
 function plan(businessId: string, ctx: Ctx): Pace {
   const biz = getBusiness(businessId);
-  const t = ctx.settings.targets[businessId] ?? { enabled: false, monthlyAppointments: 0, region: "", dailyScoutMax: 0 };
+  const t = ctx.settings.targets[businessId] ?? { ...defaultTarget(businessId), enabled: false, monthlyAppointments: 0, dailyScoutMax: 0 };
   const since = new Date(ctx.now.getTime() - LOOKBACK_DAYS * DAY).toISOString();
-  const o = ctx.bulk && ctx.bulk.since === since ? (ctx.bulk.observed.get(businessId) ?? EMPTY_OBSERVED) : observed(businessId, since);
+  const bulk = ctx.bulk && ctx.bulk.since === since ? ctx.bulk : undefined;
+  const o0 = bulk ? (bulk.observed.get(businessId) ?? EMPTY_OBSERVED) : observed(businessId, since);
+  const goal = t.goal;
+  const withOrders = goalHasOrders(goal);
+  const withAppts = goalHasAppointments(goal);
+  // 注文がゴールの事業では、配信経由の「成果」= アポ（both のみ）＋注文。返信→成果の率もこれで測る
+  const recentOrders = withOrders ? (bulk ? (bulk.recentOrders[businessId] ?? 0) : (countOrdersByBusiness(since)[businessId] ?? 0)) : 0;
+  const o: Observed = withOrders ? { ...o0, msgAppts: (withAppts ? o0.msgAppts : 0) + recentOrders } : o0;
 
   const rates: Record<RateKey, Rate> = {
     verify: smooth("verify", o.withContact, o.leads),
@@ -264,8 +296,13 @@ function plan(businessId: string, ctx: Ctx): Pace {
   const perFirstTouch = rates.reply.value * rates.replyToAppt.value;
   const perCall = rates.connect.value * rates.connectToAppt.value;
 
-  const target = Math.max(0, t.monthlyAppointments);
-  const actual = ctx.bulk ? (ctx.bulk.monthAppointments[businessId] ?? 0) : countMonthAppointments(businessId, ctx.now);
+  const apptTarget = withAppts ? Math.max(0, t.monthlyAppointments) : 0;
+  const apptActual = withAppts ? (bulk ? (bulk.monthAppointments[businessId] ?? 0) : countMonthAppointments(businessId, ctx.now)) : 0;
+  const orderTarget = withOrders ? Math.max(0, t.monthlyOrders) : 0;
+  const orderActual = withOrders ? (bulk ? (bulk.monthOrders[businessId] ?? 0) : countMonthOrders(businessId, ctx.now)) : 0;
+  const target = apptTarget + orderTarget;
+  const actual = apptActual + orderActual;
+  const unit = goal === "order" ? `${t.conversionLabel || "注文"}` : goal === "both" ? `成果（アポ＋${t.conversionLabel || "注文"}）` : goal === "reservation" ? "予約" : "アポ";
   const remaining = Math.max(0, target - actual);
   const { total, elapsed, left } = ctx.days;
   const perDayNeeded = remaining / Math.max(1, left);
@@ -273,6 +310,8 @@ function plan(businessId: string, ctx: Ctx): Pace {
   // 今のペース: 経過営業日あたりの実績 × 残り営業日（経過0日なら実績のまま）
   const pacePerDay = elapsed > 0 ? actual / elapsed : 0;
   const projected = Math.round(actual + pacePerDay * left);
+  const orderProjected = Math.round(orderActual + (elapsed > 0 ? orderActual / elapsed : 0) * left);
+  const apptProjected = Math.round(apptActual + (elapsed > 0 ? apptActual / elapsed : 0) * left);
 
   const primaryChannel = biz?.primaryChannel ?? "email";
   // メールは本日の送信枠（送信ボックスの上限の合計。単一アカウントなら MAIL_DAILY_LIMIT）を、メール主体の事業で等分する（フォロー配信分も同じ枠を使うので半分を初回に回す）
@@ -294,8 +333,12 @@ function plan(businessId: string, ctx: Ctx): Pace {
   const newLeads = remaining > 0 ? Math.min(t.dailyScoutMax, Math.ceil((firstTouches + callLeads) / Math.max(0.01, rates.verify.value))) : 0;
 
   const why: string[] = [
-    `目標 ${target} 件 − 今月の実績 ${actual} 件 = 残り ${remaining} 件。残り営業日 ${left} 日（月〜金、今日を含む）→ 1日 ${r1(perDayNeeded)} 件のアポが必要。`,
-    `初回配信1件あたりのアポ期待値 = 返信率 ${pct(rates.reply.value)} × 返信→アポ ${pct(rates.replyToAppt.value)} = ${pct(perFirstTouch)}。`,
+    goal === "both"
+      ? `目標 ${target} 件（アポ ${apptTarget} ＋ ${t.conversionLabel || "注文"} ${orderTarget}）− 今月の実績 ${actual} 件（アポ ${apptActual} ＋ ${t.conversionLabel || "注文"} ${orderActual}）= 残り ${remaining} 件。残り営業日 ${left} 日（月〜金、今日を含む）→ 1日 ${r1(perDayNeeded)} 件の成果が必要。`
+      : `目標 ${target} 件 − 今月の実績 ${actual} 件 = 残り ${remaining} 件。残り営業日 ${left} 日（月〜金、今日を含む）→ 1日 ${r1(perDayNeeded)} 件の${unit}が必要。`,
+    `初回配信1件あたりの${unit}期待値 = 返信率 ${pct(rates.reply.value)} × 返信→${withOrders ? "成果" : "アポ"} ${pct(rates.replyToAppt.value)} = ${pct(perFirstTouch)}。${
+      withOrders ? `（注文は価格表・注文リンク経由も含めて、返信→成果の率に数えている）` : ""
+    }`,
     `配信だけなら1日 ${touchesWanted} 件必要。上限は ${
       mailPerBusiness != null
         ? `メール枠 ${mailOnly} 件（送信枠 ${ctx.mailLimit} 通 = ${ctx.mailNote} ÷ メール事業 ${ctx.emailBusinesses} ÷ 2）＋フォーム枠 ${formPerBusiness} 件（FORM_DAILY_LIMIT ${ctx.formLimit} ÷ ${ctx.emailBusinesses}）・`
@@ -314,8 +357,12 @@ function plan(businessId: string, ctx: Ctx): Pace {
     hex: biz?.hex ?? "#64748b",
     enabled: !!t.enabled && !biz?.draft,
     primaryChannel,
+    goal,
+    conversionLabel: t.conversionLabel,
     target,
     actual,
+    appointments: { target: apptTarget, actual: apptActual, projected: apptProjected, status: statusOf(apptProjected, apptTarget) },
+    orders: withOrders ? { target: orderTarget, actual: orderActual, projected: orderProjected, status: statusOf(orderProjected, orderTarget) } : null,
     remaining,
     bizDaysTotal: total,
     bizDaysElapsed: elapsed,
@@ -341,12 +388,15 @@ export function planAll(now = new Date()): { businesses: Pace[]; group: GroupPac
   // 性能: 実績の集計は全事業まとめて1回ずつ（事業ごとに同じ集計を繰り返していた）
   const since = new Date(ctx.now.getTime() - LOOKBACK_DAYS * DAY).toISOString();
   const monthAppointments = countMonthAppointmentsByBusiness(now);
-  ctx.bulk = { since, observed: observedAll(since), monthAppointments };
+  const monthOrders = countMonthOrdersByBusiness(now);
+  ctx.bulk = { since, observed: observedAll(since), monthAppointments, monthOrders, recentOrders: countOrdersByBusiness(since) };
   const businesses = BUSINESSES.filter((b) => !b.draft).map((b) => plan(b.id, ctx));
   const actual = Object.values(monthAppointments).reduce((a, x) => a + x, 0);
   const { elapsed, left } = ctx.days;
   const projected = Math.round(actual + (elapsed > 0 ? actual / elapsed : 0) * left);
   const target = ctx.settings.groupMonthlyTarget;
-  return { businesses, group: { target, actual, projected, status: statusOf(projected, target) } };
+  // グループ目標は従来どおりアポ（予約）の合計。注文は別に合計して返す
+  const orders = Object.values(monthOrders).reduce((a, x) => a + x, 0);
+  return { businesses, group: { target, actual, projected, status: statusOf(projected, target), orders } };
 }
 

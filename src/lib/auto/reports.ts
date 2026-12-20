@@ -128,6 +128,8 @@ export interface BizWeekly {
   forms: Counts;
   newLeads: number;
   reminders: number;
+  /** 注文（ゴールが注文・注文＋アポの事業。グループは注文事業の合計）。無ければ null */
+  orders: { label: string; week: number; amountWeek: number; clicksWeek: number; monthToDate: number; target: number; projected: number; pace: PaceStatus } | null;
 }
 
 export interface WeeklyIssue {
@@ -169,6 +171,7 @@ function emptyBiz(businessId: string, name: string, hex: string): BizWeekly {
     forms: {},
     newLeads: 0,
     reminders: 0,
+    orders: null,
   };
 }
 
@@ -197,11 +200,27 @@ export function buildWeeklyReport(weekEnd: Date = new Date(), opts: { week?: Wee
     return v;
   };
 
+  // アポ（予約）の数字はアポだけで、注文は orders に分けて出す（注文がゴールの事業）
+  const ordersWeek = safeAll("SELECT business_id, COUNT(*) AS n, COALESCE(SUM(amount),0) AS amt FROM orders WHERE at>=? AND at<? GROUP BY business_id", a, b);
+  const clicksWeek = safeAll("SELECT business_id, COUNT(*) AS n FROM order_clicks WHERE at>=? AND at<? GROUP BY business_id", a, b);
   for (const p of plan.businesses) {
     const v = biz(p.businessId);
-    v.target = p.target;
-    v.projected = p.projected;
-    v.pace = p.status;
+    v.target = p.appointments.target;
+    v.projected = p.appointments.projected;
+    v.pace = p.appointments.status;
+    if (p.orders) {
+      const w = ordersWeek.find((r) => s(r.business_id) === p.businessId);
+      v.orders = {
+        label: p.conversionLabel || "注文",
+        week: Number(w?.n) || 0,
+        amountWeek: Number(w?.amt) || 0,
+        clicksWeek: Number(clicksWeek.find((r) => s(r.business_id) === p.businessId)?.n) || 0,
+        monthToDate: p.orders.actual,
+        target: p.orders.target,
+        projected: p.orders.projected,
+        pace: p.orders.status,
+      };
+    }
   }
   for (const v of map.values()) v.monthToDate = countMonthAppointments(v.businessId, asOf);
 
@@ -286,6 +305,22 @@ export function buildWeeklyReport(weekEnd: Date = new Date(), opts: { week?: Wee
     for (const k of ["apptSources", "leadSources", "sends", "replies", "calls", "forms"] as const) for (const [kk, n] of Object.entries(v[k])) add(group[k], kk, n);
   }
   if (unmatchedReplies) add(group.replies, "リード未特定", unmatchedReplies);
+  const ob = businesses.filter((v) => v.orders);
+  if (ob.length) {
+    const sum = (k: "week" | "amountWeek" | "clicksWeek" | "monthToDate" | "target" | "projected") => ob.reduce((x, v) => x + (v.orders?.[k] ?? 0), 0);
+    const target = sum("target");
+    const projected = sum("projected");
+    group.orders = {
+      label: "注文",
+      week: sum("week"),
+      amountWeek: sum("amountWeek"),
+      clicksWeek: sum("clicksWeek"),
+      monthToDate: sum("monthToDate"),
+      target,
+      projected,
+      pace: target <= 0 || projected >= target ? "on-track" : projected >= target * 0.8 ? "at-risk" : "behind",
+    };
+  }
   group.monthToDate = countMonthAppointments(undefined, asOf);
   group.target = plan.group.target;
   group.projected = plan.group.projected;
@@ -311,8 +346,11 @@ export function buildWeeklyReport(weekEnd: Date = new Date(), opts: { week?: Wee
     .filter((r) => !r.ok && r.finishedAt && r.startedAt >= a && r.startedAt < b)
     .map((r) => ({ agent: r.agent, businessId: r.businessId, startedAt: r.startedAt, summary: r.summary }));
   if (failedRuns.length) issues.push({ level: "warn", text: `失敗したエージェント実行 ${failedRuns.length}件`, href: "/autopilot" });
-  for (const v of businesses)
+  for (const v of businesses) {
     if (v.target > 0 && v.pace === "behind") issues.push({ level: "warn", text: `${v.name}: 月末見込み ${v.projected}件 / 目標 ${v.target}件（遅れ）`, href: `/appointments?biz=${v.businessId}` });
+    if (v.orders && v.orders.target > 0 && v.orders.pace === "behind")
+      issues.push({ level: "warn", text: `${v.name}: ${v.orders.label} 月末見込み ${v.orders.projected}件 / 目標 ${v.orders.target}件（遅れ）`, href: `/orders?biz=${v.businessId}` });
+  }
   const due = safeAll(
     "SELECT COUNT(*) AS n FROM appointment_reminders r JOIN appointments a ON a.id=r.appointment_id WHERE r.kind='result_due' AND a.status='scheduled'",
   ).reduce((x, r) => x + (Number(r.n) || 0), 0);
@@ -345,11 +383,17 @@ function bizLines(v: BizWeekly): string[] {
     `  架電: ${total(v.calls)}件（${fmtCounts(v.calls)}）`,
     `  フォーム: ${total(v.forms)}件（${fmtCounts(v.forms)}）`,
     `  リマインド送信: ${v.reminders}件`,
+    ...(v.orders
+      ? [
+          `  ${v.orders.label}（注文）: 今週 ${v.orders.week}件${v.orders.amountWeek ? `（${v.orders.amountWeek.toLocaleString("ja-JP")}円）` : ""}・注文リンクを開いた ${v.orders.clicksWeek}回`,
+          `  ${v.orders.label}の今月の累計: ${v.orders.monthToDate} / 目標 ${v.orders.target}件・月末見込み ${v.orders.projected}件【${PACE_LABEL[v.orders.pace]}】`,
+        ]
+      : []),
   ];
 }
 
 export function weeklySubject(r: WeeklyReport): string {
-  return `【週次レポート】${r.week.label} アポ ${r.group.appointmentsWeek}件・今月 ${r.group.monthToDate}/${r.group.target}`;
+  return `【週次レポート】${r.week.label} アポ ${r.group.appointmentsWeek}件・今月 ${r.group.monthToDate}/${r.group.target}${r.group.orders ? `・注文 ${r.group.orders.week}件` : ""}`;
 }
 
 export function renderWeeklyText(r: WeeklyReport): string {

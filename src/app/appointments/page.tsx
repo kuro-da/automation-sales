@@ -63,6 +63,17 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
         desc="今月のアポ数を事業ごとの目標と比べて確認します。メール返信・架電・手動登録で獲得したアポはすべてここに集計されます（キャンセルは除外）。"
       />
       <Flash msg={msg} />
+      <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+        <a href={`/api/appointments/export?format=xlsx${biz ? `&biz=${encodeURIComponent(biz)}` : ""}`} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700">
+          Excel 書き出し
+        </a>
+        <a href={`/api/appointments/export?format=csv${biz ? `&biz=${encodeURIComponent(biz)}` : ""}`} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50">
+          CSV
+        </a>
+        <Link href="/autopilot/integrations-out" className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50">
+          カレンダー連携・通知 →
+        </Link>
+      </div>
 
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">

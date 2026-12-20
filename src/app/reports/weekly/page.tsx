@@ -33,6 +33,15 @@ function BizCard({ v, big = false }: { v: BizWeekly; big?: boolean }) {
     ["フォーム", `${sum(v.forms)}件（${fmtCounts(v.forms)}）`],
     ["新規リード", `${v.newLeads}件`],
     ["リマインド送信", `${v.reminders}件`],
+    ...(v.orders
+      ? ([
+          [
+            `${v.orders.label}（今週）`,
+            `${v.orders.week}件${v.orders.amountWeek ? `（${v.orders.amountWeek.toLocaleString("ja-JP")}円）` : ""}・注文リンクを開いた ${v.orders.clicksWeek}回`,
+          ],
+          [`${v.orders.label}（今月）`, `${v.orders.monthToDate} / 目標 ${v.orders.target}件・月末見込み ${v.orders.projected}件【${PACE_LABEL[v.orders.pace]}】`],
+        ] as [string, string][])
+      : []),
   ];
   return (
     <div className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm ${big ? "sm:col-span-2" : ""}`}>
