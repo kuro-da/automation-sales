@@ -179,6 +179,10 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
   const settings = getSettings();
   const { businesses, group } = planAll();
   const clicksByBiz = countClicksByBusiness(monthStartJst());
+  const port = Number(process.env.CORE_PORT || 8780);
+  const map = process.env.CORE_UI === "internal" && Number.isInteger(port) && port >= 1 && port <= 65535
+    ? "http://127.0.0.1:" + port
+    : null;
   const status = cycleStatus();
   const runs = listAgentRuns({ limit: 300 });
   const mail = getMailConfig();
@@ -188,6 +192,17 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
+      {map && (
+        <a href={map + "/#atlas"} className="flex min-h-28 items-center justify-between rounded-2xl border border-amber-400/60 bg-slate-950 px-5 text-amber-100 shadow-sm focus-visible:outline-2 focus-visible:outline-amber-500"
+           style={{ backgroundImage: "linear-gradient(90deg,#0b142bf2,#0b142b88), url(" + map + "/assets/world.webp)", backgroundPosition: "center 70%", backgroundSize: "cover" }}>
+          <span>
+            <span className="block text-xs tracking-widest">MEDIA BRAIN　 /　 新規開拓</span>
+            <span className="mt-1 block font-serif text-xl font-bold">七福神の宝船</span>
+            <span className="mt-1 block text-sm">← 世界地図へ戻る</span>
+          </span>
+          <span aria-hidden="true" className="h-28 w-28 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "url(" + map + "/assets/ship.webp)" }} />
+        </a>
+      )}
       <PageHeader title="オートパイロット" desc="各事業の月間アポ目標から毎日の必要件数を逆算し、AI社員が発掘 → 調査 → 文面 → 確認 → 送信 → 受信仕分けまでを1日1回まとめて実行します。">
         <div className="flex flex-wrap gap-2">
           <Link href="/autopilot/settings" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
