@@ -13,6 +13,7 @@ import { getLead, logActivity, setLeadMeta, setStatus, skipPendingStage, type Le
 import { orderCta, PRICE_CTA } from "../sequences";
 import { appUrl, bookingUrl, signPayload } from "./booking";
 import { autoDb, getSettings, goalHasOrders, goalOf, monthStartJst, type AutoSettings, type GoalType } from "./store";
+import { enqueueSuiteOrder } from "./suite";
 
 /* ------------------------------- schema ------------------------------- */
 
@@ -269,6 +270,7 @@ export function recordOrder(input: OrderInput): { order: Order; created: boolean
     if (dup) return { order: getOrder(s(dup.id))!, created: false };
   }
   if (lead) afterOrder(lead, { at, amount, source: input.source, label: goalOf(businessId).conversionLabel, won: !!input.won });
+  enqueueSuiteOrder(id); // 営業スイート（SUITE_URL があるときだけ・例外を投げない）
   return { order: getOrder(id)!, created: true };
 }
 

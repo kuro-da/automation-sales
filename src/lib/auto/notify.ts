@@ -8,6 +8,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { autoDb } from "./store";
 import { apptLabel, getApptDetail, jstDate, listForExport, parseApptTime, SOURCE_LABEL, STATUS_LABEL, touchAppointment, type ApptDetail } from "./calendar";
+import { enqueueSuiteAppointment } from "./suite";
 
 /* ------------------------------- schema ------------------------------- */
 
@@ -335,7 +336,7 @@ function kick() {
 export function emitAppointmentEvent(
   kind: ApptEventKind,
   appointmentId: string | null | undefined,
-  extra: { previousAt?: string | null; previousId?: string | null; now?: Date } = {},
+  extra: { previousAt?: string | null; previousId?: string | null; now?: Date; origin?: string } = {},
 ): void {
   try {
     if (!appointmentId) return;
@@ -355,6 +356,7 @@ export function emitAppointmentEvent(
       appointment: apptPayload(a),
       ...(kind === "rescheduled" ? { previous_scheduled_at: extra.previousAt ?? null, previous_appointment_id: extra.previousId ?? null } : {}),
     };
+    enqueueSuiteAppointment(kind, a.id, { now, origin: extra.origin }); // 営業スイート（SUITE_URL があるときだけ・例外を投げない）
     const key = kind === "created" ? `created:${a.id}` : `${kind}:${a.id}:${a.scheduledAt ?? ""}`;
     if (insertRows(kind, a.id, key, ev, now) > 0) kick();
   } catch (e) {

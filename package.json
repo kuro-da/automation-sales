@@ -14,7 +14,7 @@
     "test:forms": "node scripts/form-fixture/run-test.mjs",
     "test:e2e": "tsx scripts/e2e.test.ts",
     "test:mail": "tsx scripts/mailbox.test.ts",
-    "test": "npm run test:e2e && npm run test:mail && npm run test:forms && npm run test:booking && npm run test:env && npm run test:line && npm run test:calls && npm run test:reminders && npm run test:import && npm run test:analytics && npm run test:orders && npm run test:auth && npm run test:ops && npm run test:demo && npm run test:calendar && npm run test:guide",
+    "test": "npm run test:e2e && npm run test:mail && npm run test:forms && npm run test:booking && npm run test:env && npm run test:line && npm run test:calls && npm run test:reminders && npm run test:import && npm run test:analytics && npm run test:orders && npm run test:auth && npm run test:ops && npm run test:demo && npm run test:calendar && npm run test:guide && npm run test:suite",
     "test:booking": "tsx scripts/booking.test.ts",
     "test:calls": "tsx scripts/calls.test.ts",
     "test:line": "tsx scripts/line.test.ts",
@@ -28,6 +28,7 @@
     "test:demo": "tsx scripts/demo/seed.test.ts",
     "test:calendar": "tsx scripts/calendar.test.ts",
     "test:guide": "tsx scripts/guide.test.ts",
+    "test:suite": "tsx scripts/suite.test.ts",
     "demo:seed": "tsx scripts/demo/seed.ts",
     "demo": "node scripts/demo/start.mjs",
     "perf": "tsx scripts/perf/profile-pages.ts"

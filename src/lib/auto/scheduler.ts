@@ -36,6 +36,12 @@ export function startScheduler() {
       console.error("[notify] 失敗:", e instanceof Error ? e.message : e);
     }
     try {
+      // 営業スイート連携: 送信待ちの再送と、商談結果（受注・失注・実施）の読み込み
+      await (await import("./suite")).suiteTick(new Date());
+    } catch (e) {
+      console.error("[suite] 失敗:", e instanceof Error ? e.message : e);
+    }
+    try {
       const r = await sendDueReminders(new Date());
       if (r.sent || r.dry || r.failed || r.resultDue || r.noShowDrafts) console.log(`[autopilot] ${r.summary}`);
     } catch (e) {

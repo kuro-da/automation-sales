@@ -161,13 +161,13 @@ export default async function AutopilotSettingsPage({ searchParams }: { searchPa
                             月間注文目標
                             <input name={`t.${b.id}.orders`} type="number" min={0} defaultValue={t?.monthlyOrders ?? 0} className="ml-1 w-20 rounded-lg border border-slate-300 px-2 py-1 text-sm" />
                           </label>
-                          <label className="min-w-0 flex-1">
+                          <label className="min-w-[16rem] flex-1">
                             注文URL（注文サイト・フォーム）
-                            <input name={`t.${b.id}.orderUrl`} type="url" defaultValue={t?.orderUrl ?? ""} placeholder="https://" className="mt-0.5 block w-full min-w-48 rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+                            <input name={`t.${b.id}.orderUrl`} type="url" defaultValue={t?.orderUrl ?? ""} placeholder="https://" className="mt-0.5 block w-full rounded-lg border border-slate-300 px-2 py-1 text-sm" />
                           </label>
-                          <label className="min-w-0 flex-1">
+                          <label className="min-w-[16rem] flex-1">
                             価格表URL（PDF・ページ）
-                            <input name={`t.${b.id}.priceUrl`} type="url" defaultValue={t?.priceListUrl ?? ""} placeholder="https://" className="mt-0.5 block w-full min-w-48 rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+                            <input name={`t.${b.id}.priceUrl`} type="url" defaultValue={t?.priceListUrl ?? ""} placeholder="https://" className="mt-0.5 block w-full rounded-lg border border-slate-300 px-2 py-1 text-sm" />
                           </label>
                           {p?.orders && (
                             <span className="whitespace-nowrap">

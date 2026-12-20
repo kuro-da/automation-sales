@@ -121,6 +121,16 @@ export default async function IntegrationsOutPage({ searchParams }: { searchPara
       </PageHeader>
       <Flash msg={msg} ok={ok !== "0"} />
 
+      <section className={`${card} flex flex-wrap items-center justify-between gap-3`}>
+        <div>
+          <h2 className={h2}>営業スイート（自社のCRM/SFA）</h2>
+          <p className="mt-1 text-xs text-slate-500">取ったアポと注文を営業スイートの顧客・商談・ToDo に自動で登録し、受注・失注の結果をこちらへ戻します。</p>
+        </div>
+        <Link href="/autopilot/suite" className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800">
+          営業スイート連携へ
+        </Link>
+      </section>
+
       {/* ------------------------- カレンダー連携 ------------------------- */}
       <section className={`${card} space-y-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">

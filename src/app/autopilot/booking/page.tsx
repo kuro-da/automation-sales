@@ -142,7 +142,7 @@ export default async function BookingAdminPage({ searchParams }: { searchParams:
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-sm font-bold text-slate-800">テスト用リンクを作る</h2>
         <form action={makeTestLinkAction} className="flex flex-wrap items-center gap-2">
-          <select name="leadId" className="min-w-64 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" defaultValue="">
+          <select name="leadId" className="min-w-[16rem] rounded-lg border border-slate-300 px-2 py-1.5 text-sm" defaultValue="">
             <option value="" disabled>
               {b.name} のリードを選ぶ（{leads.length} 件）
             </option>

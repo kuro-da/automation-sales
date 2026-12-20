@@ -226,12 +226,12 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
           ["/leads/import", "リスト一括取り込み"],
           ["/orders", "注文"],
           ["/autopilot/integrations-out", "外部連携（カレンダー・通知）"],
+          ["/autopilot/suite", "営業スイート連携"],
           ["/autopilot/reminders", "リマインド"],
           ["/reports/weekly", "週次レポート"],
           ["/calls", "架電リスト"],
           ["/inbox", "受信箱"],
           ["/appointments", "アポ一覧"],
-          ["/orders", "注文"],
         ].map(([href, label]) => (
           <Link key={href} href={href} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:border-brand-400 hover:text-brand-700">
             {label}
