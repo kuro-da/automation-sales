@@ -357,7 +357,7 @@ export function authBypassed(): boolean {
 const BYPASS_USER: AuthUser = { id: "test:bypass", username: "test", role: "admin", fromEnv: false };
 
 export function cookieOptions(secure: boolean, exp: number) {
-  return { httpOnly: true, secure, sameSite: "lax" as const, path: "/", expires: new Date(exp * 1000) };
+  return { httpOnly: true, secure: secure || process.env.STAFF_CLOUD === "1", sameSite: "lax" as const, path: "/", expires: new Date(exp * 1000) };
 }
 
 /** 今のリクエストのログインユーザー（未ログインは null）。1回の描画・actionの中ではキャッシュ */

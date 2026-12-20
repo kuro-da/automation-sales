@@ -159,7 +159,13 @@ export function getSettings(): AutoSettings {
     const saved = JSON.parse(row.value) as Partial<AutoSettings>;
     const targets: Record<string, BusinessTarget> = { ...base.targets };
     for (const [id, t] of Object.entries(saved.targets ?? {})) targets[id] = mergeTarget(base.targets[id] ?? defaultTarget(id), t);
-    return { ...base, ...saved, targets };
+    const settings = { ...base, ...saved, targets };
+    // The cloud operator's approval policy takes precedence over saved UI settings.
+    if (process.env.STAFF_CLOUD === "1") {
+      settings.autoApprove = false;
+      settings.autoSend = false;
+    }
+    return settings;
   } catch {
     return base;
   }

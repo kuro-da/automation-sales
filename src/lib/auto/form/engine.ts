@@ -407,6 +407,7 @@ async function runSite(ctx: BrowserContext, url: string, profile: SenderProfile,
 
 /** 1サイトを処理する（セッションは呼び出し側で使い回す）。全体に時間上限あり。 */
 export async function processSite(session: FormSession, params: { url: string; profile: SenderProfile; message: FormMessage } & EngineOptions, submit = true): Promise<SubmitOutcome> {
+  if (process.env.CLOUD_PREVIEW === "1") throw new Error("移行検証中は外部フォームを開けません。");
   const browser = await session.get();
   const ctx = await newSiteContext(browser, !!params.allowPrivate);
   try {

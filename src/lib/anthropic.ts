@@ -6,6 +6,7 @@ export const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
 let _client: Anthropic | null = null;
 
 export function getClient(): Anthropic {
+  if (process.env.CLOUD_PREVIEW === "1") throw new Error("移行検証中は外部AIへのデータ送信を停止しています。");
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error(

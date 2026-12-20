@@ -16,6 +16,16 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (process.env.STAFF_CLOUD === "1") {
+    const origin = request.headers.get("origin");
+    const configured = process.env.APP_URL;
+    if (!configured || !/^https:\/\/[a-z0-9.-]+$/.test(configured)
+        || request.headers.get("host") !== configured.slice(8)
+        || request.headers.get("x-forwarded-proto") !== "https"
+        || (!SAFE_METHODS.has(request.method) && origin !== configured)) {
+      return new NextResponse(null, { status: 403 });
+    }
+  }
   if (isPublicPath(pathname)) return NextResponse.next();
 
   const unsafe = !SAFE_METHODS.has(request.method);

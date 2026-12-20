@@ -36,7 +36,7 @@ export interface MailConfig {
 
 export function getMailConfig(): MailConfig {
   const e = process.env;
-  const mode = (e.MAIL_MODE ?? "dry").toLowerCase();
+  const mode = e.CLOUD_PREVIEW === "1" ? "dry" : (e.MAIL_MODE ?? "dry").toLowerCase();
   return {
     mode: mode === "live" || mode === "test" ? mode : "dry",
     host: e.SMTP_HOST?.trim() ?? "",
