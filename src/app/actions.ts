@@ -2,14 +2,12 @@
 
 import { requireUser } from "@/lib/auth";
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getClient, hasApiKey, MODEL } from "@/lib/anthropic";
 import { getBusiness } from "@/lib/businesses";
-import { STAFF } from "@/lib/staff";
-import { CAST } from "@/lib/cast";
+import { applyArtFile, importArtFolder } from "@/lib/artImport";
 import {
   createLead,
   getLead,
@@ -26,7 +24,6 @@ import {
   countLeads,
   importTokotonLeads,
   saveCharacter,
-  listCharacters,
   saveWorldArt,
   saveWorldOverride,
   clearWorldOverride,
@@ -39,6 +36,7 @@ import {
 import tokoton from "@/data/tokoton-leads.json";
 import { getMailConfig, sendMail, verifySmtp } from "@/lib/mailer";
 import { markPersonalized } from "@/lib/auto/wr-checks";
+import { getReview } from "@/lib/auto/reviewer";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -78,6 +76,46 @@ export async function outboxStatusAction(form: FormData) {
   await requireUser();
   setOutboxStatus(str(form, "id"), str(form, "status") as OutboxStatus);
   revalidatePath("/", "layout");
+}
+
+/**
+ * 配信キューの一括操作（承認／取り下げ）。承認しても送信はされず、送信前に必ず確認役（reviewer）が見直す。
+ * 念のため、確認役が「送信不可」と判定した下書きは一括承認から外す（1件ずつ中身を見て判断してもらう）。
+ */
+export async function bulkOutboxStatusAction(form: FormData) {
+  await requireUser();
+  const status = str(form, "status");
+  const back = safeOutboxBack(str(form, "back"));
+  const ids = [...new Set(form.getAll("ids").map(String).filter(Boolean))].slice(0, 500);
+  const go = (msg: string): never => redirect(`${back}${back.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`);
+  if (status !== "approved" && status !== "skipped") go("操作が不明です");
+  if (ids.length === 0) go("対象にチェックを入れてください");
+  let done = 0;
+  let blocked = 0;
+  for (const id of ids) {
+    const it = getOutboxItem(id);
+    if (!it || it.status !== "draft") continue; // 承認待ち以外は触らない
+    if (status === "approved") {
+      const r = getReview(id);
+      if (r && !r.stale && r.verdict === "block") {
+        blocked++;
+        continue;
+      }
+    }
+    setOutboxStatus(id, status as OutboxStatus);
+    done++;
+  }
+  revalidatePath("/", "layout");
+  const verb = status === "approved" ? "承認" : "取り下げ";
+  go(`${done}件を${verb}しました${blocked ? `（確認役が「送信不可」とした${blocked}件は外しました。1件ずつ確認してください）` : ""}`);
+}
+
+/** 戻り先は配信キュー内だけに限る（外部URLへのリダイレクトを防ぐ） */
+function safeOutboxBack(v: string): string {
+  if (!/^\/outbox(\?|$)/.test(v)) return "/outbox";
+  const u = new URL(v, "http://x");
+  u.searchParams.delete("msg");
+  return u.pathname + u.search;
 }
 
 export async function saveOutboxAction(form: FormData) {
@@ -279,45 +317,6 @@ export async function clearWorldArtAction(form: FormData) {
 
 /* ---------------------- 画像の一括取込（ChatGPTなどで作った画像） ---------------------- */
 
-type ArtResult = { ok: true; label: string } | { ok: false; reason: string };
-
-/** 1ファイルを取り込む。ファイル名は {ワールドID}_{役割ID} または {ワールドID}_thumb。理由つきで結果を返す。 */
-function applyArtFile(name: string, mime: string, size: number, data: Uint8Array): ArtResult {
-  const m = name.toLowerCase().match(/^([a-z0-9]+)_([a-z]+).(png|jpe?g|webp|gif)$/);
-  if (!m) return { ok: false, reason: `${name}（ファイル名が規則と違います。例: oa_scout.png / oa_thumb.png）` };
-  const biz = getBusiness(m[1]);
-  if (!biz) return { ok: false, reason: `${name}（ワールドID「${m[1]}」は登録されていません）` };
-  if (!IMAGE_TYPES.includes(mime)) return { ok: false, reason: `${name}（画像形式が未対応です）` };
-
-  if (m[2] === "thumb") {
-    if (size > MAX_ART) return { ok: false, reason: `${name}（5MBを超えています）` };
-    saveWorldArt(biz.id, data, mime);
-    return { ok: true, label: `${biz.short}のサムネイル` };
-  }
-  const st = STAFF.find((s) => s.id === m[2]);
-  if (!st) return { ok: false, reason: `${name}（役割ID「${m[2]}」が不明です）` };
-  if (size > MAX_IMAGE) return { ok: false, reason: `${name}（3MBを超えています）` };
-  const cast = CAST[biz.id]?.[st.id];
-  const existing = listCharacters(biz.id).find((c) => c.replaces === st.id);
-  saveCharacter(
-    biz.id,
-    {
-      name: existing?.name || cast?.name || st.name,
-      role: existing?.role || st.role,
-      replaces: st.id,
-      tagline: existing?.tagline || cast?.tagline || st.tagline,
-      rarity: existing?.rarity ?? st.rarity,
-      move: existing?.move || cast?.move || st.move,
-      stage: existing?.stage || st.stage,
-      task: existing?.task || st.task(biz),
-      skills: existing && existing.skills.length > 0 ? existing.skills : st.skills,
-      image: { data, mime },
-    },
-    existing?.id,
-  );
-  return { ok: true, label: `${biz.short}／${cast?.name || st.name}` };
-}
-
 function reportImport(done: string[], skipped: string[]): never {
   revalidatePath("/", "layout");
   const msg = `取り込み完了：${done.length}件${skipped.length ? `｜スキップ ${skipped.length}件：${skipped.join("、")}` : ""}`;
@@ -344,18 +343,7 @@ export async function bulkImportArtAction(form: FormData) {
 /** プロジェクト内の assets/import フォルダ（取り込み用に変換済みのコピー）から一括取り込み。 */
 export async function importFromFolderAction() {
   await requireUser();
-  const dir = join(process.cwd(), "assets", "import");
-  const done: string[] = [];
-  const skipped: string[] = [];
-  const mimeOf: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
-  for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
-    const ext = name.split(".").pop()?.toLowerCase() ?? "";
-    if (!mimeOf[ext]) continue;
-    const buf = readFileSync(join(dir, name));
-    const r = applyArtFile(name, mimeOf[ext], buf.length, new Uint8Array(buf));
-    if (r.ok) done.push(r.label);
-    else skipped.push(r.reason);
-  }
+  const { done, skipped } = importArtFolder(join(process.cwd(), "assets", "import"));
   reportImport(done, skipped);
 }
 

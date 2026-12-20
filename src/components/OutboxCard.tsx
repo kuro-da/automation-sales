@@ -13,7 +13,8 @@ const STATUS_CLS: Record<string, string> = {
   skipped: "bg-slate-100 text-slate-500",
 };
 
-export function OutboxCard({ item, lead, showLead, back = "/outbox" }: { item: OutboxItem; lead?: Lead; showLead?: boolean; back?: string }) {
+/** selectForm を渡すと、承認待ちのカードに一括操作用のチェックボックスを出す（値はそのフォームに送られる） */
+export function OutboxCard({ item, lead, showLead, back = "/outbox", selectForm }: { item: OutboxItem; lead?: Lead; showLead?: boolean; back?: string; selectForm?: string }) {
   const offer = item.offerBusinessId ? getBusiness(item.offerBusinessId) : null;
   const editable = item.status === "draft" || item.status === "approved";
   const ai = hasApiKey();
@@ -21,6 +22,9 @@ export function OutboxCard({ item, lead, showLead, back = "/outbox" }: { item: O
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center gap-2 text-xs">
+        {selectForm && item.status === "draft" && (
+          <input type="checkbox" name="ids" value={item.id} form={selectForm} aria-label="一括操作の対象にする" className="h-4 w-4 accent-brand-600" />
+        )}
         {lead && <BizBadge id={lead.businessId} />}
         <span className="font-mono text-slate-500">{item.stepKey}</span>
         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{CHANNEL_LABEL[item.channel]}</span>

@@ -99,8 +99,11 @@ export default function PortalPage() {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-800">今日やること</h2>
-            <Link href="/outbox" className="text-xs font-semibold text-brand-600 hover:underline">すべて見る</Link>
+            <h2 className="text-sm font-bold text-slate-800">承認待ちの下書き</h2>
+            <span className="flex gap-3">
+              <Link href="/today" className="text-xs font-semibold text-brand-600 hover:underline">今日やること（受信・アポ・架電も）→</Link>
+              <Link href="/outbox" className="text-xs font-semibold text-brand-600 hover:underline">すべて見る</Link>
+            </span>
           </div>
           {todo.length === 0 ? (
             <p className="mt-6 rounded-xl bg-emerald-50 p-4 text-center text-sm text-emerald-700">承認待ちはありません 🎉</p>

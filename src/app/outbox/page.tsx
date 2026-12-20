@@ -5,6 +5,8 @@ import { OutboxCard } from "@/components/OutboxCard";
 import { PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { Pager, pageParam } from "@/components/Pager";
+import { BulkBar } from "@/components/BulkBar";
+import { bulkOutboxStatusAction } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -92,9 +94,17 @@ export default async function OutboxPage({
         <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">該当するアイテムはありません。</p>
       ) : (
         <div className="space-y-3">
+          {status === "draft" && (
+            <>
+              <form id="outbox-bulk" action={bulkOutboxStatusAction} className="hidden">
+                <input type="hidden" name="back" value={back} />
+              </form>
+              <BulkBar formId="outbox-bulk" />
+            </>
+          )}
           <Pager basePath="/outbox" params={params} page={page} perPage={PER_PAGE} total={total} />
           {items.map((it) => (
-            <OutboxCard key={it.id} item={it} lead={leads.get(it.leadId)} showLead back={back} />
+            <OutboxCard key={it.id} item={it} lead={leads.get(it.leadId)} showLead back={back} selectForm={status === "draft" ? "outbox-bulk" : undefined} />
           ))}
           <Pager basePath="/outbox" params={params} page={page} perPage={PER_PAGE} total={total} />
         </div>

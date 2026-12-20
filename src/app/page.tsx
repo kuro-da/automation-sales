@@ -5,6 +5,7 @@ import { getAllWorldStats, listWorldArtVersions, worldStatsOf } from "@/lib/crm"
 import { STAFF } from "@/lib/staff";
 import { worldBackground, worldFont } from "@/lib/worldArt";
 import { WorldIllustration } from "@/components/WorldIllustration";
+import { BossCard } from "@/components/BossCard";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,9 @@ export default function WorldSelectPage() {
             // eslint-disable-next-line @next/next/no-img-element
             <img key={s.id} src={`/staff/${s.id}-portrait.png`} alt={s.name} title={`${s.name}｜${s.role}`} className="h-12 w-12 rounded-full border-2 border-[#05060d] bg-amber-50 object-cover" />
           ))}
+        </div>
+        <div className="mx-auto mt-6 max-w-md">
+          <BossCard variant="dark" />
         </div>
       </section>
 

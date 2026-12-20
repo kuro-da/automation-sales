@@ -268,6 +268,19 @@ export function listAppointments(opts: AppointmentQuery = {}): Appointment[] {
   return (autoDb().prepare(sql).all(...w.args) as Row[]).map(toAppt);
 }
 
+/** 指定日（JST の "YYYY-MM-DD"）に予定されている、まだ実施前のアポ（時刻順）。scheduled_at は JST の "YYYY-MM-DDTHH:mm"。 */
+export function listAppointmentsOn(dateJst: string, limit = 100): Appointment[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateJst)) return [];
+  return (
+    autoDb()
+      .prepare(
+        `SELECT a.*, l.company FROM appointments a LEFT JOIN leads l ON l.id=a.lead_id
+         WHERE a.status='scheduled' AND a.scheduled_at >= ? AND a.scheduled_at < ? ORDER BY a.scheduled_at ASC LIMIT ?`,
+      )
+      .all(dateJst, `${dateJst}~`, Math.max(1, Math.min(500, limit))) as Row[]
+  ).map(toAppt);
+}
+
 /** listAppointments と同じ条件の件数（ページ送り用。limit/offset は無視）。 */
 export function countAppointments(opts: AppointmentQuery = {}): number {
   const w = apptWhere(opts);

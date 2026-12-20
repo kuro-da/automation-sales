@@ -14,6 +14,7 @@ const Icon = ({ d }: { d: string }) => (
 );
 
 const MAIN: { href: string; label: string; icon: ReactNode; match: (p: string) => boolean }[] = [
+  { href: "/today", label: "今日やること", icon: <Icon d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />, match: (p) => p.startsWith("/today") },
   { href: "/", label: "ワールド選択", icon: <Icon d="M12 2l3 7 7 .8-5.3 4.7 1.6 7.2L12 18l-6.3 3.7 1.6-7.2L2 9.8 9 9z" />, match: (p) => p === "/" || p.startsWith("/b/") },
   { href: "/guide", label: "使い方", icon: <Icon d="M2 4h6a4 4 0 014 4v13a3 3 0 00-3-3H2zM22 4h-6a4 4 0 00-4 4v13a3 3 0 013-3h7z" />, match: (p) => p.startsWith("/guide") },
   { href: "/dashboard", label: "ダッシュボード", icon: <Icon d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10" />, match: (p) => p.startsWith("/dashboard") },
@@ -33,6 +34,18 @@ const MAIN: { href: string; label: string; icon: ReactNode; match: (p: string) =
   { href: "/integrations", label: "連携設定", icon: <Icon d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1" />, match: (p) => p.startsWith("/integrations") },
 ];
 
+/** メニューのまとまり。毎日使う画面を上に、設定は下に（並びはここで変える） */
+const GROUPS: { label: string; hrefs: string[] }[] = [
+  { label: "毎日の作業", hrefs: ["/today", "/inbox", "/outbox", "/appointments", "/calls", "/leads"] },
+  { label: "状況を見る", hrefs: ["/", "/dashboard", "/autopilot", "/analytics", "/orders", "/forms"] },
+  { label: "設定・その他", hrefs: ["/setup", "/integrations", "/autopilot/line", "/automation", "/import-art", "/guide"] },
+];
+
+/** いまのページに当たるメニュー（/autopilot と /autopilot/line のように重なるときは長い方を優先） */
+function activeHref(pathname: string): string | undefined {
+  return MAIN.filter((l) => l.match(pathname)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+}
+
 const COACH_LINKS: [string, string][] = [
   ["/coach", "コーチ ホーム"],
   ["/roleplay", "ロープレ"],
@@ -41,7 +54,7 @@ const COACH_LINKS: [string, string][] = [
   ["/history", "振り返り"],
 ];
 
-export function Nav({ businesses }: { businesses: { id: string; short: string; name: string; hex: string }[] }) {
+export function Nav({ businesses, top }: { businesses: { id: string; short: string; name: string; hex: string }[]; top?: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [me, setMe] = useState<{ username: string; role: string } | null>(null);
@@ -65,9 +78,10 @@ export function Nav({ businesses }: { businesses: { id: string; short: string; n
     }`;
 
   return (
-    <aside className="flex flex-col bg-slate-900 text-slate-300 lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:overflow-y-auto">
+    <aside className="mb-side flex flex-col bg-slate-900 text-slate-300 lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:overflow-y-auto">
+      {top}
       <Link href="/" className="flex items-center gap-3 px-5 py-5">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-violet-500 text-sm font-black text-white shadow-lg shadow-brand-900/40">MB</span>
+        <span className="mb-logo grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-violet-500 text-sm font-black text-white shadow-lg shadow-brand-900/40">MB</span>
         <span className="leading-tight">
           <span className="block text-sm font-bold text-white">営業ポータル</span>
           <span className="block text-[11px] text-slate-500">MEDIA BRAIN</span>
@@ -75,13 +89,21 @@ export function Nav({ businesses }: { businesses: { id: string; short: string; n
       </Link>
 
       <nav className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-visible">
-        {MAIN.map((l) => (
-          <Link key={l.href} href={l.href} className={`${item(l.match(pathname))} whitespace-nowrap`}>
-            {l.icon}
-            {l.label}
-          </Link>
+        {GROUPS.map((g) => (
+          <div key={g.label} className="contents lg:block lg:space-y-0.5">
+            <div className="hidden px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 lg:block">{g.label}</div>
+            {g.hrefs.map((h) => MAIN.find((l) => l.href === h)).filter((l): l is (typeof MAIN)[number] => !!l).map((l) => {
+              const on = activeHref(pathname) === l.href;
+              return (
+                <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined} className={`${item(on)} whitespace-nowrap`}>
+                  {l.icon}
+                  {l.label}
+                </Link>
+              );
+            })}
+          </div>
         ))}
-        <Link href="/coach" className={`${item(inCoach)} whitespace-nowrap`}>
+        <Link href="/coach" aria-current={inCoach ? "page" : undefined} className={`${item(inCoach)} whitespace-nowrap`}>
           <Icon d="M12 2a7 7 0 00-4 12.7V18h8v-3.3A7 7 0 0012 2zM9 21h6" />
           営業コーチAI
         </Link>
