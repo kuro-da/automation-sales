@@ -30,6 +30,9 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   return (
     <div className="space-y-6">
       <Flash msg={msg} />
+      {!lead.unsubscribed && lead.status !== "won" && lead.status !== "lost" && !lead.meta.firstOrderAt && lead.meta.verified !== "invalid" && (
+        <Link href={`/deals?id=${lead.id}`} className="block rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-amber-200">商談の進捗・次回予定・受注金額を記録する →</Link>
+      )}
       {lead.unsubscribed && <Flash msg="このリードは配信停止です。自動配信・メール送信の対象外になっています。" ok={false} />}
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <Link href="/leads" className="text-xs text-slate-500 hover:underline">← リード一覧</Link>

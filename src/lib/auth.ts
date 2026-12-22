@@ -206,6 +206,7 @@ export async function verifyCredentials(username: string, password: string): Pro
 
 /** セッションに保存された user_id が今も有効か（削除済み・環境変数から外れた管理者は無効） */
 function resolveUser(userId: string): AuthUser | null {
+  if (userId === LOCAL_USER.id) return quickStartEnabled() ? LOCAL_USER : null;
   if (userId.startsWith("env:")) {
     const env = envAdmin();
     return env && `env:${env.username.toLowerCase()}` === userId ? envUser(env.username) : null;
@@ -328,6 +329,20 @@ function isLoopbackIp(ip: string): boolean {
  * このPC（localhost）から直接開いているか。src/app/setup/guard.ts と同じ判定（SETUP_LOCKED は見ない）。
  * 最初の管理者の作成はこれが true のときだけ許す。
  */
+const LOCAL_USER: AuthUser = { id: "local:quick-start", username: "このPC", role: "admin", fromEnv: true };
+
+function quickStartEnabled() {
+  return process.env.LOCAL_QUICK_START === "1" && process.env.STAFF_CLOUD !== "1"
+    && process.env.CLOUD_PREVIEW !== "1" && process.env.DEMO_MODE !== "1"
+    && process.env.APP_URL === "http://127.0.0.1:4322" && needsFirstUser();
+}
+
+export function quickStartUser(h: HeaderBag): AuthUser | null {
+  const host = h.get("host");
+  return (host === "127.0.0.1:4322" || host === "localhost:4322") && isLocalRequest(h)
+    && quickStartEnabled() ? LOCAL_USER : null;
+}
+
 export function isLocalRequest(h: HeaderBag): boolean {
   if (!LOOPBACK_HOSTS.has(hostOnly(h.get("host") ?? ""))) return false;
   for (const k of ["forwarded", "x-real-ip", "cf-connecting-ip", "true-client-ip"]) if (h.get(k)) return false;
@@ -367,6 +382,7 @@ export const currentUser = cache(async (): Promise<AuthUser | null> => {
   const jar = await cookies();
   const s = await validateSession(jar.get(SESSION_COOKIE)?.value);
   if (!s) return null;
+  if (s.user.id === LOCAL_USER.id && !quickStartUser(await headers())) return null;
   if (s.renewedCookie) {
     try {
       // server action / route handler では書ける。Server Component の描画中は書けない（次の action で延長される）

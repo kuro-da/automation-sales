@@ -20,6 +20,7 @@ const MAIN: { href: string; label: string; icon: ReactNode; match: (p: string) =
   { href: "/dashboard", label: "ダッシュボード", icon: <Icon d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10" />, match: (p) => p.startsWith("/dashboard") },
   { href: "/autopilot", label: "オートパイロット", icon: <Icon d="M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z" />, match: (p) => p.startsWith("/autopilot") },
   { href: "/appointments", label: "アポ", icon: <Icon d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM9 16l2 2 4-4" />, match: (p) => p.startsWith("/appointments") },
+  { href: "/deals", label: "商談ボード", icon: <Icon d="M3 5h18v15H3zM9 5V2h6v3M3 11h18M10 10v3h4v-3" />, match: (p) => p === "/deals" },
   { href: "/ads", label: "広告効果", icon: <Icon d="M3 3v18h18M7 15l5-6 4 3 5-8" />, match: (p) => p === "/ads" },
   { href: "/orders", label: "注文", icon: <Icon d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0" />, match: (p) => p.startsWith("/orders") },
   { href: "/inbox", label: "受信", icon: <Icon d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13l3.5 7v6a2 2 0 01-2 2H4a2 2 0 01-2-2v-6z" />, match: (p) => p.startsWith("/inbox") },
@@ -38,7 +39,7 @@ const MAIN: { href: string; label: string; icon: ReactNode; match: (p: string) =
 
 /** メニューのまとまり。毎日使う画面を上に、設定は下に（並びはここで変える） */
 const GROUPS: { label: string; hrefs: string[] }[] = [
-  { label: "毎日の作業", hrefs: ["/today", "/inbox", "/outbox", "/appointments", "/calls", "/prospects", "/leads"] },
+  { label: "毎日の作業", hrefs: ["/today", "/deals", "/inbox", "/outbox", "/appointments", "/calls", "/prospects", "/leads"] },
   { label: "状況を見る", hrefs: ["/", "/dashboard", "/autopilot", "/analytics", "/ads", "/orders", "/forms"] },
   { label: "設定・その他", hrefs: ["/setup", "/integrations", "/autopilot/line", "/automation", "/import-art", "/guide"] },
 ];

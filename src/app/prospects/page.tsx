@@ -97,6 +97,6 @@ export default async function Prospects({ searchParams }: { searchParams: Promis
         })}
       </form>
     </section>
-    <nav className="flex flex-wrap gap-5 text-sm font-bold text-brand-700"><Link href="/setup#company">署名設定</Link><Link href="/setup#smtp">SMTP接続テスト</Link><Link href="/autopilot/settings">承認・自動配信設定</Link><Link href="/autopilot">実行状況</Link><Link href="/inbox">返信管理</Link></nav>
+    <nav className="flex flex-wrap gap-5 text-sm font-bold text-brand-700"><Link href={"/deals?biz="+b.id}>商談ボード</Link><Link href="/setup#company">署名設定</Link><Link href="/setup#smtp">SMTP接続テスト</Link><Link href="/autopilot/settings">承認・自動配信設定</Link><Link href="/autopilot">実行状況</Link><Link href="/inbox">返信管理</Link></nav>
   </main>;
 }

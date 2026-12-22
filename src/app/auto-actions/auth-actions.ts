@@ -16,6 +16,7 @@ import {
   isHttps,
   isLocalRequest,
   loginBlocked,
+  quickStartUser,
   needsFirstUser,
   recordLoginFailure,
   requireAdmin,
@@ -35,6 +36,14 @@ async function startSession(user: AuthUser): Promise<void> {
   const h = await headers();
   const s = await createSession(user, { ip: clientIp(h), userAgent: h.get("user-agent") ?? undefined });
   (await cookies()).set(SESSION_COOKIE, s.cookie, cookieOptions(isHttps(h), s.exp));
+}
+
+export async function quickStartAction(form: FormData): Promise<void> {
+  const h = await headers();
+  const user = quickStartUser(h);
+  if (!user || h.get("origin") !== "http://" + h.get("host")) redirect("/login");
+  await startSession(user);
+  redirect(safeNextPath(form.get("next"), "/dashboard"));
 }
 
 export async function loginAction(_prev: LoginState | null, form: FormData): Promise<LoginState> {

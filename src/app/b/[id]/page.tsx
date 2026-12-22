@@ -82,6 +82,7 @@ export default async function WorldOfficePage({ params, searchParams }: { params
 
       {(id === "food" || id === "meat") && <Link className="block rounded-xl bg-slate-900 p-4 font-bold text-amber-200" href={`/ads?brand=${id}`}>{id === "food" ? "千与の予約件数・人数と広告費" : "とことんの販売点数・売上と広告費"} →</Link>}
 
+      <Link href={`/deals?biz=${id}`} className="block rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-amber-200">{b.short}の商談ボード　期限・見積・受注を確認 →</Link>
       <OfficeFloor
         members={team}
         leadNames={leadNames}

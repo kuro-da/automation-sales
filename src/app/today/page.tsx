@@ -1,3 +1,4 @@
+import { salesBoard } from "@/lib/salesBoard";
 import Link from "next/link";
 import { PageHeader, BizBadge } from "@/components/badges";
 import { countOutboxByStatus } from "@/lib/crm";
@@ -19,6 +20,7 @@ function todayJst(now = new Date()): string {
  */
 export default function TodayPage() {
   const date = todayJst();
+  const followups = salesBoard().rows.filter(r => r.lane === "due");
   const outbox = countOutboxByStatus();
   const inbox = inboxStats();
   const resultDue = countResultDue();
@@ -32,6 +34,7 @@ export default function TodayPage() {
 
   const tasks: { key: string; n: number; title: string; hint: string; href: string; cta: string; tone: "urgent" | "normal" }[] = [
     { key: "inbox", n: inbox.unhandled, title: "返信・受信の確認", hint: "相手からの返信は最優先。アポの候補日が来ていないか確認します。", href: "/inbox", cta: "受信を開く", tone: "urgent" },
+    { key: "deals", n: followups.length, title: "商談・見積のフォロー", hint: "対応期限に達した案件と、次回予定のない7日以上の商談を確認します。", href: "/deals?lane=due", cta: "商談ボードへ", tone: "urgent" },
     { key: "result", n: resultDue, title: "アポの結果を記録", hint: "終わったアポに「実施／すっぽかし／キャンセル」を付けます。すっぽかしは再調整の下書きが自動で作られます。", href: "/appointments", cta: "アポを開く", tone: "urgent" },
     { key: "draft", n: outbox.draft, title: "下書きの承認", hint: "AIが作った文面を確認して承認します。まとめて承認もできます（送信前に確認役がもう一度見ます）。", href: "/outbox", cta: "承認待ちを開く", tone: "normal" },
     { key: "calls", n: calls.due, title: "今日の架電", hint: `折り返し ${calls.callbacks}件・いま電話してよい時間帯 ${calls.inWindow}件。数字キーで結果を記録できます。`, href: "/calls/session", cta: "架電を始める", tone: "normal" },

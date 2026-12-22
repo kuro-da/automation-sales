@@ -1,8 +1,9 @@
+import { quickStartAction } from "../auto-actions/auth-actions";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { safeNextPath } from "@/lib/auth-edge";
-import { currentUser, isLocalRequest, needsFirstUser } from "@/lib/auth";
+import { currentUser, isLocalRequest, needsFirstUser, quickStartUser } from "@/lib/auth";
 import { LoginForm } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (await currentUser()) redirect(next);
 
   const firstRun = needsFirstUser();
-  const local = firstRun ? isLocalRequest(await headers()) : false;
+  const h = await headers();
+  const local = firstRun && isLocalRequest(h);
+  const quick = local && quickStartUser(h);
 
   return (
     // サイドバー付きのレイアウトの上に全画面で重ねる
@@ -28,11 +31,25 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-violet-500 text-sm font-black text-white">MB</span>
           <div className="leading-tight">
             <p className="text-base font-black text-slate-900">営業ポータル</p>
-            <p className="text-xs text-slate-500">{firstRun ? "最初の管理者を作成" : "ログインしてください"}</p>
+            <p className="text-xs text-slate-500">{quick ? "このPC専用のかんたんログイン" : firstRun ? "最初の管理者を作成" : "ログインしてください"}</p>
           </div>
         </div>
 
-        {firstRun && !local ? (
+        {quick ? (
+          <>
+            <form action={quickStartAction}>
+              <input type="hidden" name="next" value={sp.next ? next : "/dashboard"} />
+              <button className="w-full rounded-xl bg-slate-900 px-5 py-4 text-base font-bold text-amber-200 shadow hover:bg-slate-800">
+                このPCですぐ始める →
+              </button>
+            </form>
+            <p className="mt-3 text-xs leading-5 text-slate-600">このPCを使う人はパスワードなしで管理者として入れます。管理者を登録すると、このボタンは無効になります。</p>
+            <details className="mt-5 border-t pt-4">
+              <summary className="mb-3 cursor-pointer text-sm font-bold text-slate-700">管理者を登録してパスワードで保護する</summary>
+              <LoginForm mode="first" next={next} />
+            </details>
+          </>
+        ) : firstRun && !local ? (
           <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900">
             <p className="font-bold">まだユーザーが登録されていません。</p>
             <p className="mt-1">

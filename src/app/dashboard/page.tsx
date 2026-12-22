@@ -1,3 +1,4 @@
+import { salesBoard } from "@/lib/salesBoard";
 import { mapWorlds, WorldMap } from "../WorldMap";
 import Link from "next/link";
 import { BUSINESSES, CHANNEL_LABEL } from "@/lib/businesses";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 const STAGE_COLOR = { A: "#38bdf8", B: "#f59e0b", C: "#d946ef", won: "#10b981" } as const;
 
 export default function PortalPage() {
+  const board = salesBoard();
   const stats = new Map(getBusinessStats().map((s) => [s.businessId, s]));
   // 性能: 件数は SQL で数え、一覧は先頭5件だけ（リードと一緒に1回で）読む
   const lb = leadBreakdown();
@@ -29,6 +31,7 @@ export default function PortalPage() {
           </div>
           <nav className="flex flex-wrap items-center gap-4 text-sm font-bold">
             <Link href="/prospects" className="font-bold text-amber-200">新規開拓</Link>
+          <Link href="/deals" className="font-bold text-amber-200">商談ボード</Link>
           <Link href="/ads">広告効果</Link>
           <Link href="/today">今日の活動</Link>
             <Link href="/leads#new">＋ リード登録</Link>
@@ -36,6 +39,16 @@ export default function PortalPage() {
             <Link href="/outbox" className="rounded-full bg-amber-200 px-4 py-2 text-slate-950">承認待ち {oc.draft}件 ›</Link>
           </nav>
         </header>
+        <div className="grid grid-cols-2 gap-px bg-white/10 md:grid-cols-4">
+          {[
+            ["返信・注文希望", board.rows.filter(r => r.lane==="reply").length+"件", "/deals?lane=reply"],
+            ["期限到来", board.rows.filter(r => r.lane==="due").length+"件", "/deals?lane=due"],
+            ["進行中の案件金額", "¥"+board.pipeline.toLocaleString("ja-JP"), "/deals"],
+            ["今月の注文金額", "¥"+board.actual.amount.toLocaleString("ja-JP"), "/orders"]
+          ].map(([title,value,url])=><Link href={url} key={title} className="bg-slate-900 px-5 py-3 hover:bg-slate-800">
+            <span className="block text-xs text-slate-300">{title} ›</span><strong className="text-xl text-amber-100">{value}</strong>
+          </Link>)}
+        </div>
         <WorldMap worlds={mapWorlds()} />
       </section>
 
