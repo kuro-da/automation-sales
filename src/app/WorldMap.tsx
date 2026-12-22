@@ -7,14 +7,16 @@ import css from "./portal.module.css";
 const map = [
   ["agency", 11, 32, "0 0,22% 0,21% 26%,19% 42%,0 40%"],
   ["sports", 30, 32, "22% 0,42% 0,39% 20%,35% 43%,19% 42%,21% 26%"],
-  ["war", 50, 55, "42% 0,58% 0,61% 20%,65% 43%,68% 100%,32% 100%,35% 43%,39% 20%"],
+  ["war", 50, 55, "42% 0,58% 0,61% 20%,65% 43%,66.21% 66%,33.79% 66%,35% 43%,39% 20%"],
   ["oa", 69, 32, "58% 0,78% 0,78% 26%,81% 42%,65% 43%,61% 20%"],
   ["web", 89, 33, "78% 0,100% 0,100% 44%,81% 42%,78% 26%"],
   ["meat", 17, 83, "0 40%,19% 42%,35% 43%,32% 100%,0 100%"],
   ["food", 83, 83, "65% 43%,81% 42%,100% 44%,100% 100%,68% 100%"],
+  ["agri", 50, 90, "33.79% 66%,66.21% 66%,68% 100%,32% 100%"],
 ] as const;
 
 export const legends: Record<string, [string, string, string]> = {
+  agri: ["アグリの冒険", "フルーツ販売・農業", "アグリの冒険"],
   agency: ["翠風の開拓団", "パートナー開拓", "提携開拓"],
   sports: ["メディコス", "健康・スポーツ", "メディコス"],
   war: ["天下開拓陣", "新規開拓", "天下開拓陣"],
@@ -36,7 +38,7 @@ export function WorldMap({ worlds }: { worlds: ReturnType<typeof mapWorlds> }) {
   return (
     <nav className={css.scene} aria-label="ワールドを選択">
       {worlds.map(({id,title,index,short}) => {
-        if (index < 0) return null;
+        if (index < 0 || index >= map.length) return null;
         const [,x,y,area] = map[index];
         const [legend, subtitle, compact] = legends[id];
         return (

@@ -52,6 +52,19 @@ export default async function WorldOfficePage({ params, searchParams }: { params
 
       <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
 
+      {id === "agri" && (
+        <details className="rounded-2xl bg-gradient-to-r from-blue-950 to-sky-800 text-white">
+          <summary className="cursor-pointer px-5 py-4 font-bold">
+            <span className="mr-3 text-amber-200">アグリの冒険</span>アグリエールの6人を見る
+          </summary>
+          <figure className="mx-auto max-w-xl px-4 pb-5">
+            <img className="w-full rounded-xl" src="/party/agri_poster.webp" loading="lazy"
+              alt="農産物を手にしたアグリエールの6人。紫の衣装の出荷担当が中央に立つ集合ポスター" />
+            <figcaption className="mt-3 text-center text-sm">{b.offering}</figcaption>
+          </figure>
+        </details>
+      )}
+
       <nav aria-label="営業の進捗" className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-950 p-3 text-white sm:grid-cols-5">
         {([
           ["新規開拓", "候補を探す", `/prospects?biz=${id}`],

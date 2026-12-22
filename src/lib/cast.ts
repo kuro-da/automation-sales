@@ -13,6 +13,14 @@ export interface CastEntry {
 }
 
 export const CAST: Record<string, Record<Id, CastEntry>> = {
+  agri: {
+    scout: {"name":"茜","tagline":"キウイ ／ 販路開拓","move":"追熟レーダー"},
+    analyzer: {"name":"翠","tagline":"シャインマスカット ／ 需要分析","move":"翠の相場眼"},
+    planner: {"name":"紅緒","tagline":"サンシャインレッド ／ ギフト企画","move":"紅の贈り箱"},
+    writer: {"name":"稔","tagline":"米 ／ 産地取材","move":"黄金の一筆"},
+    manager: {"name":"穂波","tagline":"トウモロコシ ／ 収穫管理","move":"夜明けの収穫指令"},
+    reviewer: {"name":"剛","tagline":"全品目の出荷確認 ／ 品質管理","move":"最後の選果眼"},
+  },
   // 縁ノ刃 直販隊
   oa: {
     scout: { name: "ゲンジ", tagline: "街を歩き、新しい店との縁を結ぶ先鋒", move: "気配ロックオン" },

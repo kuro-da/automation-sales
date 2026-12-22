@@ -288,6 +288,21 @@ export const BUSINESSES: Business[] = [
       genre: "古代中国の戦記・軍旗・城塞",
     },
   },
+  {
+    id: "agri", name: "アグリエール（フルーツ販売・農業）", short: "農産物",
+    color: "lime", hex: "#658822", audience: "青果店・飲食店・法人ギフト担当者",
+    offering: "キウイ、シャインマスカット、サンシャインレッド、米、トウモロコシの販売",
+    hook: "旬の農産物の仕入れ相談", hookPitch: "ご希望の品目、数量、お届け時期を伺い、収穫状況を確認してご案内します",
+    cta: "仕入れ・ギフトのご相談", proof: "品目別の収穫状況と出荷規格",
+    primaryChannel: "email", kpis: ["仕入れ相談数", "受注件数", "出荷件数"],
+    sender: "アグリエール", draft: true,
+    guardrails: ["価格・在庫・産地・出荷日は確認前に確約しない"],
+    theme: {
+      world: "AGRI ADVENTURE", title: "アグリの冒険", tagline: "五つの実りを、六人の手で。",
+      motto: "畑から食卓へ、旬の一瞬を届けろッ！", from: "#061942", to: "#00679b",
+      accent: "#ffda69", accent2: "#83e4ff", font: "display", pattern: "slash", genre: "農業・劇画",
+    },
+  },
 ];
 
 export function getBusiness(id: string): Business | undefined {
