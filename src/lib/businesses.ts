@@ -65,7 +65,7 @@ export const BUSINESSES: Business[] = [
     guardrails: ["実績の数字は確認済みのものだけを使う", "手ぶらで帰らない（必ず次の接点を確約）"],
     theme: {
       world: "THE EXPEDITION",
-      title: "代理店開拓団",
+      title: "翠風の開拓団",
       tagline: "壁の向こうに、まだ見ぬ販路がある。",
       motto: "開拓せよ。一歩ずつ、壁の外へ。",
       from: "#1c1410",
@@ -95,7 +95,7 @@ export const BUSINESSES: Business[] = [
     guardrails: ["効果・数値の断定表現は避ける（体験者の声として紹介）"],
     theme: {
       world: "BLUE ARENA",
-      title: "ブルーアリーナ",
+      title: "メディコス",
       tagline: "お前のエゴを、フィールドで証明しろ。",
       motto: "No.1の1点を、獲りに行く。",
       from: "#020617",
@@ -125,7 +125,7 @@ export const BUSINESSES: Business[] = [
     guardrails: ["銅未満で帰らない・手ぶらで帰らない（必ず次の接点を確約）", "既存の取引先を否定しない"],
     theme: {
       world: "ICHIMATSU CORPS",
-      title: "市松ムダ退治隊",
+      title: "緑影のゲンジ",
       tagline: "コストの鬼を、斬れ。",
       motto: "一刀入魂。ムダを、断つ。",
       from: "#07140c",
@@ -155,7 +155,7 @@ export const BUSINESSES: Business[] = [
     guardrails: ["成果の保証表現は使わない（事例として紹介）"],
     theme: {
       world: "HOLO SEAL",
-      title: "キラキラ・シール王国",
+      title: "星詠みの魔法宮",
       tagline: "集めて、つなげて、売れる導線を完成させろ。",
       motto: "全員集合！キラキラの導線をそろえよう。",
       from: "#2a0a5e",
@@ -242,7 +242,7 @@ export const BUSINESSES: Business[] = [
     },
     theme: {
       world: "TOKOTON ARENA",
-      title: "とことんアリーナ",
+      title: "とことん海賊団",
       tagline: "最高の一皿を、店の看板に。",
       motto: "肉に、とことん。",
       from: "#2b0612",
