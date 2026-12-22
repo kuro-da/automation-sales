@@ -224,7 +224,7 @@ async function main() {
     const asg = exps.getAssignment(item.id);
     assert.equal(asg?.experimentId, e.id);
     const after = crm.getOutboxItem(item.id)!;
-    const expected = asg!.variant === "A" ? "株式会社ライター試験様へトナーお試しセットのご案内" : "税理士事務所の皆さまへトナーお試しセットのご案内";
+    const expected = asg!.variant === "A" ? "株式会社ライター試験様へ店舗・オフィス機器の選び方のご案内" : "税理士事務所の皆さまへ店舗・オフィス機器の選び方のご案内";
     assert.equal(after.subject, expected);
     // 埋められない差し込みは適用しない
     assert.equal(exps.fillSubjectTemplate("{業種}向け", { company: "x" }), null);

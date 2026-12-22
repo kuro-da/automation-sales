@@ -1,3 +1,4 @@
+import { directOffer } from "./directSales";
 import { randomUUID } from "node:crypto";
 import { isLineUserId, lineInviteText } from "./auto/line";
 import { goalLinks } from "./auto/orders";
@@ -550,9 +551,11 @@ const DAY = 86_400_000;
  * 期日が来たステップのドラフトを生成する（リードごとに1回1件まで）。
  * asOf を未来にずらすと、時間経過のシミュレーションができる。
  */
-export function runTick(asOf: Date = new Date()): { created: number; leads: number } {
+export function runTick(asOf: Date = new Date(), scope?: { importJob?: string; firstEmails?: ReadonlySet<string> }): { created: number; leads: number } {
   const d = db();
-  const active = (d.prepare("SELECT * FROM leads WHERE stage IN ('A','B','C') AND unsubscribed=0").all() as Row[]).map(toLead);
+  const active = (d.prepare("SELECT * FROM leads WHERE stage IN ('A','B','C') AND unsubscribed=0").all() as Row[]).map(toLead)
+    .filter(l => (!scope?.importJob || l.meta.importJob === scope.importJob)
+      && (!scope?.firstEmails || (scope.firstEmails.has(l.id) && l.stage === "A" && l.status === "new" && l.email.trim())));
   // 性能: 対象リードの既存ステップは1回のクエリでまとめて読み、INSERT は使い回しの文で1つのトランザクションにまとめる
   // （リードごとの SELECT と1件ずつのコミットで、2万件に1分以上かかっていた）。1回の tick で1リード1件までなので、先読みしても結果は同じ。
   const existingByLead = new Map<string, Set<string>>();
@@ -587,6 +590,8 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
       if (!next) continue;
 
       const channel: Channel = next.channel === "call" ? "call" : pickChannel(biz.primaryChannel, lead);
+      if (channel === "email" && !lead.email.trim() && lead.meta.permitNo) continue;
+      if (scope?.firstEmails && (next.purpose !== "first_contact" || channel !== "email")) continue;
       // フォームは初回ご案内の1回だけ（同じ会社のフォームへ繰り返し送らない）。それ以外の配信ステップは飛ばし、架電につなぐ。
       const unreachable = channel === "form" && next.purpose !== "first_contact";
       // Stage C は他事業のフック商材をローテーション（C1,C2,C3 で別商材）
@@ -600,7 +605,7 @@ export function runTick(asOf: Date = new Date()): { created: number; leads: numb
       const links = next.stage !== "C" ? goalLinks(lead.id, biz.id, asOf, settings) : undefined;
       const invite = biz.primaryChannel === "line" && (channel === "email" || channel === "form") && next.stage !== "C" ? lineInviteText(lead.id) : "";
       const draft = buildDraft({
-        business: biz,
+        business: directOffer(biz, lead.meta.product),
         offer,
         company: lead.company,
         contactName: lead.contactName,

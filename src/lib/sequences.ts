@@ -113,7 +113,7 @@ export function buildDraft(i: DraftInput): Draft {
   const wrap = (subject: string, lines: string[]): Draft => {
     const text = short
       ? lines.join("\n")
-      : `${to}\n\nいつもお世話になっております。${b.sender}です。\n\n${lines.join("\n\n")}\n\n${b.sender}`;
+      : `${to}\n\n${step.purpose === "first_contact" ? "突然のご連絡失礼いたします。" : "いつもお世話になっております。"}${b.sender}です。\n\n${lines.join("\n\n")}\n\n${b.sender}`;
     return { subject, body: short ? `${contactName || "ご担当者"}様\n${text}` : text };
   };
 

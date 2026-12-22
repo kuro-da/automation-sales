@@ -1,3 +1,4 @@
+import { directOffer } from "../directSales";
 /**
  * ライター：テンプレのドラフト（outbox status=draft, email/line）を、事業定義＋リード調査をもとに
  * Claude で「その会社向け」の短い文面に清書する。APIキーが無ければテンプレのまま。
@@ -221,7 +222,8 @@ export async function personalizeDrafts(opts: { businessId?: string; limit: numb
       detail.push({ id: item.id, company: lead.company, result: `スキップ（${why}）` });
       continue;
     }
-    const b = getBusiness(lead.businessId);
+    const base = getBusiness(lead.businessId);
+    const b = base && directOffer(base, lead.meta.product);
     const offer = offerOf(item);
     const lc = checkLead(item, lead, b);
     if (!b || b.draft || (item.offerBusinessId && (!offer || offer.draft)) || lc.block.length) {

@@ -18,10 +18,10 @@ export const legends: Record<string, [string, string, string]> = {
   agency: ["翠風の開拓団", "パートナー開拓", "提携開拓"],
   sports: ["メディコス", "健康・スポーツ", "メディコス"],
   war: ["天下開拓陣", "新規開拓", "天下開拓陣"],
-  oa: ["緑影のゲンジ", "OA・コスト削減", "コスト削減"],
+  oa: ["縁ノ刃 直販隊", "店舗機器・OA・ICT", "縁ノ刃"],
   web: ["星詠みの魔法宮", "Web制作・DX", "Web・DX"],
   meat: ["とことん海賊団", "豚肉", "豚肉"],
-  food: ["のれん街道", "飲食・宴会", "飲食"],
+  food: ["のれん街道", "肉処 千与・予約", "千与"],
 };
 
 export function mapWorlds() {
@@ -40,7 +40,7 @@ export function WorldMap({ worlds }: { worlds: ReturnType<typeof mapWorlds> }) {
         const [,x,y,area] = map[index];
         const [legend, subtitle, compact] = legends[id];
         return (
-          <Link key={id} href={`/b/${id}`} prefetch={false} aria-label={`${legend}（${title}・${short}）`}
+          <Link key={id} href={`/b/${id}`} prefetch={false} aria-label={`${legend}（${title === legend ? short : title}）`}
             className={css.region} data-world={id}
             style={{"--area":`polygon(${area})`, "--x":x+"%", "--y":y+"%"} as CSSProperties}>
             <span className={css.label}>

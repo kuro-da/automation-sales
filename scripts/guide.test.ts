@@ -111,7 +111,7 @@ step("左メニューと司令室から /guide へのリンクがある", () => 
 
 step("docs/使い方ガイド.md があり、10章の見出しがそろっている", () => {
   assert.ok(existsSync(MD), "docs/使い方ガイド.md がありません");
-  const md = readFileSync(MD, "utf8");
+  const md = readFileSync(MD, "utf8").replaceAll("\r\n", "\n");
   const headings = [
     "1. このアプリでできること",
     "2. ゴール（何を成果とするか）",

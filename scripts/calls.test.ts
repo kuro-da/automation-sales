@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "autosales-calls-"));
 process.env.DATABASE_PATH = join(dir, "calls.db");
+process.env.APP_URL = "https://sales.example.test";
 process.env.ANTHROPIC_API_KEY = "";
 process.env.MAIL_MODE = "dry";
 process.env.FORM_MODE = "dry";

@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 const dir = mkdtempSync(join(tmpdir(), "autosales-ops-"));
 process.env.DATABASE_PATH = join(dir, "ops.db");
 process.env.ANTHROPIC_API_KEY = "sk-ant-test-SECRET-should-not-leak";
+process.env.APP_URL = "https://sales.example.test";
 process.env.MAIL_MODE = "dry";
 process.env.FORM_MODE = "dry";
 process.env.AUTOPILOT_DISABLED = "1";

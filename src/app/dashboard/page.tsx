@@ -28,7 +28,9 @@ export default function PortalPage() {
             <h1 className="mt-1 text-2xl font-bold">営業ダッシュボード</h1>
           </div>
           <nav className="flex flex-wrap items-center gap-4 text-sm font-bold">
-            <Link href="/today">今日の活動</Link>
+            <Link href="/prospects" className="font-bold text-amber-200">新規開拓</Link>
+          <Link href="/ads">広告効果</Link>
+          <Link href="/today">今日の活動</Link>
             <Link href="/leads#new">＋ リード登録</Link>
             <Link href="/automation">自動化フロー</Link>
             <Link href="/outbox" className="rounded-full bg-amber-200 px-4 py-2 text-slate-950">承認待ち {oc.draft}件 ›</Link>
@@ -37,7 +39,10 @@ export default function PortalPage() {
         <WorldMap worlds={mapWorlds()} />
       </section>
 
-      {lb.total === 0 && (
+      {lb.total === 0 && process.env.DEMO_MODE !== "1" && (
+        <Link href="/prospects" className="block rounded-2xl border border-amber-300 bg-amber-50 p-5 font-bold text-slate-900">新規開拓を始める　候補の検索・Excel取り込み・初回メール作成 →</Link>
+      )}
+      {lb.total === 0 && process.env.DEMO_MODE === "1" && (
         <form action={seedDemoAction} className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm">
           <p className="text-slate-600">まだリードがありません。各事業のサンプルリードを投入して、画面と動きを確認できます。</p>
           <button className="mt-3 rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">デモデータを投入</button>

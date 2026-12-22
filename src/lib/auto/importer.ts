@@ -769,7 +769,7 @@ export function commitImport(stageId: string, opts: ImportOptions): ImportJob {
 export function startSequenceForJob(jobId: string): number {
   const job = getImportJob(jobId);
   if (!job || job.undoneAt) return 0;
-  const t = runTick();
+  const t = runTick(new Date(), { importJob: jobId });
   idb().prepare("UPDATE import_jobs SET counts=? WHERE id=?").run(JSON.stringify({ ...job.counts, drafts: t.created }), jobId);
   return t.created;
 }

@@ -1,3 +1,4 @@
+import { directOffer } from "../directSales";
 /**
  * ジョージ — 候補発掘エージェント。
  * Claude の Web 検索（サーバーツール）で、事業の対象（audience）に合う実在の会社・団体を
@@ -109,14 +110,15 @@ const CANDIDATE_SCHEMA = {
 
 /* --------------------------------- 本体 --------------------------------- */
 
-export async function scoutLeads(businessId: string, opts: { count: number }): Promise<AgentResult> {
+export async function scoutLeads(businessId: string, opts: { count: number; region?: string; audience?: string; product?: string }): Promise<AgentResult> {
   const biz = getBusiness(businessId);
   if (!biz) return { ok: false, count: 0, summary: `事業「${businessId}」が見つかりません` };
   if (!hasApiKey()) return { ok: false, count: 0, summary: "APIキー未設定のため候補発掘（Web検索）を実行できません" };
   const want = Math.max(0, Math.min(100, Math.floor(opts.count || 0)));
   if (want === 0) return { ok: true, count: 0, summary: "発掘件数の指定が0件のためスキップしました" };
 
-  const region = getSettings().targets[businessId]?.region?.trim() || "山梨県・東京都";
+  const audience = opts.audience?.trim() || biz.audience;
+  const region = opts.region?.trim() || getSettings().targets[businessId]?.region?.trim() || "山梨県・東京都";
   const model = scoutModel();
 
   // 既存リードとの重複判定用（同じ事業内）
@@ -156,8 +158,8 @@ export async function scoutLeads(businessId: string, opts: { count: number }): P
         system: searchSystem(),
         user: searchPrompt({
           bizName: biz.name,
-          audience: biz.audience,
-          offering: biz.offering,
+          audience,
+          offering: directOffer(biz, opts.product).offering,
           region,
           ask,
           rotation: baseRun + rounds,
@@ -182,7 +184,7 @@ export async function scoutLeads(businessId: string, opts: { count: number }): P
         model,
         system:
           "あなたは営業リスト作成の整理係です。与えられた調査メモから候補企業を構造化します。メモに書かれていない情報（特に電話・メール・URL）は絶対に補わず、空文字にしてください。",
-        user: `次の調査メモに出てくる候補を、指定のJSON形式で最大${ask}件抽出してください。\n対象: ${biz.audience}\nエリア: ${region}\n\n--- 調査メモ ---\n${search.text.slice(0, 30_000)}\n\n--- 検索で実際に表示されたURL ---\n${search.seenUrls.slice(0, 150).join("\n")}`,
+        user: `次の調査メモに出てくる候補を、指定のJSON形式で最大${ask}件抽出してください。\n対象: ${audience}\nエリア: ${region}\n\n--- 調査メモ ---\n${search.text.slice(0, 30_000)}\n\n--- 検索で実際に表示されたURL ---\n${search.seenUrls.slice(0, 150).join("\n")}`,
         schema: CANDIDATE_SCHEMA,
         maxTokens: 8000,
       });
@@ -215,6 +217,7 @@ export async function scoutLeads(businessId: string, opts: { count: number }): P
 
         const meta: Record<string, string | number> = {
           verified: "no",
+          product: opts.product ?? "",
           sourceUrl: src,
           website: site && !isAggregator(site) ? site : "",
           area: c.area.trim(),

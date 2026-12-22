@@ -136,7 +136,7 @@ async function main() {
     for (const line of ics.split("\r\n")) assert.ok(enc.encode(line).length <= 75, `長すぎる行: ${line}`);
     assert.ok(ics.includes("\r\n "), "長い行は折り返される");
     // 折り返し部分で文字化けしない（unfold して元に戻る）
-    assert.ok(unfold(ics).includes(`SUMMARY:【アポ】株式会社ロングネーム${"長".repeat(60)}（OA・トナー・フック商材）`));
+    assert.ok(unfold(ics).includes(`SUMMARY:【アポ】株式会社ロングネーム${"長".repeat(60)}（法人直販・店舗機器／OA・ICT）`));
     const folded = cal.foldLine("X:" + "あ".repeat(100));
     for (const l of folded.split("\r\n")) assert.ok(enc.encode(l).length <= 75);
     assert.equal(folded.replace(/\r\n /g, ""), "X:" + "あ".repeat(100));
@@ -145,7 +145,7 @@ async function main() {
   await step("ICS: エスケープ（, ; \\ 改行）", () => {
     assert.equal(cal.icsEscape("a,b;c\\d\ne\r\nf"), "a\\,b\\;c\\\\d\\ne\\nf");
     const ev = eventOf(feed(), apptA.id);
-    assert.ok(ev.includes("SUMMARY:【アポ】株式会社テスト\\, 商事\\; 東京\\\\支店（OA・トナー・フック商材）"), ev);
+    assert.ok(ev.includes("SUMMARY:【アポ】株式会社テスト\\, 商事\\; 東京\\\\支店（法人直販・店舗機器／OA・ICT）"), ev);
     assert.ok(ev.includes("メモ: 予約ページ: 訪問 / メモ: 駐車場あり、受付で「営業部」\\n2行目\\; セミコロン"));
     assert.ok(ev.includes("担当者: 山田 太郎\\n電話: 03-1234-5678\\nメール: yamada@example.test\\n方法: 訪問"));
     assert.ok(ev.includes(`リード: https://sales.example.test/leads/${tricky.id}`));
@@ -181,7 +181,7 @@ async function main() {
     assert.equal(eventOf(oa, apptOther.id), "", "事業で絞り込み");
     assert.ok(eventOf(oa, apptA.id));
     assert.ok(eventOf(one, apptOther.id));
-    assert.ok(oa.includes("X-WR-CALNAME:営業アポ（OA・トナー・フック商材）"));
+    assert.ok(oa.includes("X-WR-CALNAME:営業アポ（法人直販・店舗機器／OA・ICT）"));
   });
 
   await step("ICS: キャンセルは STATUS:CANCELLED（7日間）・変更で SEQUENCE が上がる", () => {
@@ -240,7 +240,7 @@ async function main() {
     assert.equal(lines[0], cal.EXPORT_COLUMNS.map((c) => `"${c}"`).join(","));
     assert.equal(lines[0], '"日時","事業","会社名","担当者","電話","メール","方法","経路","状態","メモ","登録日時","リードURL"');
     assert.ok(csv.includes(`"'=HYPERLINK(""http://evil"")"`), "= で始まる値は ' を付ける");
-    assert.ok(csv.includes(`"2026-12-23 10:00","OA・トナー・フック商材","株式会社テスト, 商事; 東京\\支店","山田 太郎","03-1234-5678","yamada@example.test","訪問","予約ページ","予定"`));
+    assert.ok(csv.includes(`"2026-12-23 10:00","法人直販・店舗機器／OA・ICT","株式会社テスト, 商事; 東京\\支店","山田 太郎","03-1234-5678","yamada@example.test","訪問","予約ページ","予定"`));
     assert.ok(csv.includes(`"2026-12-21 09:55","https://sales.example.test/leads/${tricky.id}"`));
     // 期間（JST・終了日を含む）
     const dec23 = cal.listForExport({ from: "2026-12-23", to: "2026-12-23" });
@@ -336,7 +336,7 @@ async function main() {
     assert.equal(j.appointment.scheduled_at, "2026-12-22T15:30");
     assert.equal(j.appointment.scheduled_at_iso, "2026-12-22T06:30:00.000Z");
     assert.equal(j.appointment.company, leadB.company);
-    assert.equal(j.appointment.business_name, "OA・トナー・フック商材");
+    assert.equal(j.appointment.business_name, "法人直販・店舗機器／OA・ICT");
     assert.equal(hook.headers["x-event-id"], j.event_id);
     assert.equal(hook.headers["x-event-type"], "appointment.created");
     const want = "sha256=" + createHmac("sha256", LIVE_ENV.APPT_WEBHOOK_SECRET).update(hook.body, "utf8").digest("hex");
@@ -479,7 +479,7 @@ async function main() {
     assert.equal(calls.length, 1);
     const text = JSON.parse(calls[0].body).text as string;
     assert.ok(text.startsWith("【今日のアポ】12月23日(水) 1件"), text);
-    assert.ok(text.includes("10:00 株式会社テスト, 商事; 東京\\支店（OA・トナー・フック商材） 訪問 山田 太郎様"));
+    assert.ok(text.includes("10:00 株式会社テスト, 商事; 東京\\支店（法人直販・店舗機器／OA・ICT） 訪問 山田 太郎様"));
     assert.equal(notify.maybeEnqueueDailySummary(day(9, 0)), false, "同じ日に2回送らない");
     // 0件の日
     calls = [];

@@ -59,7 +59,7 @@ const WEBHOOK_EXAMPLE = `{
     "id": "8b1e…",
     "lead_id": "c2d4…",
     "business_id": "oa",
-    "business_name": "OA・トナー・フック商材",
+    "business_name": "法人直販・店舗機器／OA・ICT",
     "company": "株式会社サンプル商事",
     "contact_name": "山田",
     "phone": "03-1234-5678",

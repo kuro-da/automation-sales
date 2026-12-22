@@ -82,7 +82,7 @@ export async function enrichLeads(businessId: string, opts: { limit: number }): 
 
   // 未確認を古い順に（listLeads は新しい順なので反転）
   const targets = listLeads({ businessId })
-    .filter((l) => l.meta.verified === "no")
+    .filter((l) => l.meta.verified === "no" && !l.unsubscribed && (l.meta.website || l.meta.sourceUrl))
     .reverse()
     .slice(0, limit);
   if (targets.length === 0) return { ok: true, count: 0, summary: "カテネコ: 未確認のリードはありません" };

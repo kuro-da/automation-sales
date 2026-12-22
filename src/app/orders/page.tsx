@@ -45,7 +45,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         title="注文"
         desc="価格表・注文サイトがゴールの事業の成果（注文・サンプル請求）を記録します。文面の注文リンクのクリック、注文サイトからの Webhook、手入力の注文がここに集計されます。"
       >
-        <Link href="/autopilot/settings" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+        <Link href="/ads" className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white">広告効果</Link>
+          <Link href="/autopilot/settings" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
           ゴール・注文URLの設定
         </Link>
       </PageHeader>

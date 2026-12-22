@@ -131,6 +131,15 @@ export interface GoalLinks {
 export function goalLinks(leadId: string, businessId: string, now = new Date(), settings?: AutoSettings): GoalLinks {
   const t = goalOf(businessId, settings);
   const out: GoalLinks = { goal: t.goal, label: t.conversionLabel };
+  // 外部の受信者はこのPCのループバックURLを開けない。
+  if (/^https?:\/\/(?:localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(appUrl()) && process.env.DEMO_MODE !== "1") {
+    if (businessId === "food") out.bookingLink = "https://yakiniku-senyo.media-b.com/reserve/";
+    if (goalHasOrders(t.goal)) {
+      if (/^https:\/\//i.test(t.orderUrl)) out.orderLink = t.orderUrl;
+      if (/^https:\/\//i.test(t.priceListUrl)) out.priceLink = t.priceListUrl;
+    }
+    return out;
+  }
   if (goalHasOrders(t.goal)) {
     if (t.orderUrl.trim()) out.orderLink = orderLink(leadId, "order", now);
     if (t.priceListUrl.trim()) out.priceLink = orderLink(leadId, "price", now);

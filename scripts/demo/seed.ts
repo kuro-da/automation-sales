@@ -348,6 +348,7 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedSummary> {
   process.env.LINE_MODE = "dry";
   process.env.AUTOPILOT_DISABLED = "1";
   process.env.REPORT_TO = "owner@demo.example.jp";
+  process.env.DEMO_MODE = "1";
   process.env.APP_URL = "http://localhost:4323";
   process.env.MAIL_FROM = "sales@demo.example.jp";
 

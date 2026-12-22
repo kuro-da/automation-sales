@@ -11,6 +11,7 @@ import { join } from "node:path";
 const dir = mkdtempSync(join(tmpdir(), "autosales-e2e-"));
 process.env.DATABASE_PATH = join(dir, "e2e.db");
 process.env.ANTHROPIC_API_KEY = "";
+process.env.APP_URL = "https://example.test";
 process.env.MAIL_MODE = "dry";
 process.env.FORM_MODE = "dry";
 process.env.AUTOPILOT_DISABLED = "1";

@@ -25,6 +25,8 @@ export default function WorldSelectPage() {
         <small>TEAM LV.{all.total.level}　承認待ち {all.total.drafts}</small>
         <nav>
           <Link href="/dashboard">ダッシュボード</Link>
+          <Link href="/prospects" className="font-bold text-amber-200">新規開拓</Link>
+          <Link href="/ads">広告効果</Link>
           <Link href="/today">今日の活動</Link>
           <Link href="/automation">自動化フロー</Link>
           <Link href="/leads">リード</Link>

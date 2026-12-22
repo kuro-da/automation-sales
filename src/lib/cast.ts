@@ -13,11 +13,11 @@ export interface CastEntry {
 }
 
 export const CAST: Record<string, Record<Id, CastEntry>> = {
-  // OA：市松ムダ退治隊（大正ロマン・コストの鬼を斬る）
+  // 縁ノ刃 直販隊
   oa: {
-    scout: { name: "ゲンジ", tagline: "鬼の気配を嗅ぎ分ける斬り込み隊士", move: "気配ロックオン" },
-    analyzer: { name: "ミオ", tagline: "鬼の巣を見通す調査隊士", move: "月下の見通し" },
-    planner: { name: "鉄心", tagline: "ムダ断ちの策を立てる柱", move: "一刀コスト断ち" },
+    scout: { name: "ゲンジ", tagline: "街を歩き、新しい店との縁を結ぶ先鋒", move: "気配ロックオン" },
+    analyzer: { name: "ミオ", tagline: "店舗と運営会社を見極める調査隊士", move: "月下の見通し" },
+    planner: { name: "鉄心", tagline: "現場の声から商材を選ぶ参謀", move: "見立ての一閃" },
     writer: { name: "あやめ", tagline: "言葉で心を開く筆の隊士", move: "やわらか一筆" },
     manager: { name: "タケゾウ", tagline: "隊の進行を支える要", move: "停滞斬り" },
     reviewer: { name: "百合", tagline: "送る前に見極める門番", move: "最終の関所" },

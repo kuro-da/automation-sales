@@ -52,8 +52,9 @@ export default async function WorldOfficePage({ params, searchParams }: { params
 
       <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
 
-      <nav aria-label="営業の進捗" className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-950 p-3 text-white sm:grid-cols-4">
+      <nav aria-label="営業の進捗" className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-950 p-3 text-white sm:grid-cols-5">
         {([
+          ["新規開拓", "候補を探す", `/prospects?biz=${id}`],
           ["リード", leadCount, `/leads?biz=${id}`],
           ["定期フォロー", bb, `/leads?biz=${id}&stage=B`],
           ["承認待ち", s.drafts, `/outbox?biz=${id}&s=draft`],
@@ -65,6 +66,8 @@ export default async function WorldOfficePage({ params, searchParams }: { params
           </Link>
         ))}
       </nav>
+
+      {(id === "food" || id === "meat") && <Link className="block rounded-xl bg-slate-900 p-4 font-bold text-amber-200" href={`/ads?brand=${id}`}>{id === "food" ? "千与の予約件数・人数と広告費" : "とことんの販売点数・売上と広告費"} →</Link>}
 
       <OfficeFloor
         members={team}
