@@ -1,4 +1,7 @@
-import { BUSINESSES } from "@/lib/businesses";
+import Link from "next/link";
+import { countOutboxByStatus, leadBreakdown } from "@/lib/crm";
+import { rosterOf } from "@/lib/team";
+import { allWorlds } from "@/lib/worlds";
 import { SEQUENCE, type Stage } from "@/lib/sequences";
 import { PageHeader } from "@/components/badges";
 import { runTickAction } from "../actions";
@@ -12,19 +15,24 @@ const META: Record<Stage, { title: string; color: string; goal: string; exit: st
 };
 
 export default function AutomationPage() {
+  const stages = leadBreakdown();
+  const queue = countOutboxByStatus();
   return (
     <div className="space-y-6">
-      <PageHeader title="自動化フロー" desc="期日が来たステップのドラフトを生成するエンジンです。リードごとに1回で最大1件、承認前の配信は行いません。" />
+      <PageHeader title="自動化フロー" desc="期日を迎えたリードの配信原稿を作成します。送信前に宛先と内容を確認し、承認してください。" />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-3 text-sm font-bold text-slate-800">エンジンを実行</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-bold">全事業の配信原稿を作成</h2>
+          <Link href="/outbox?s=draft" className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white">承認待ち {queue.draft}件を確認 ›</Link>
+        </div>
         <form action={runTickAction} className="flex flex-wrap items-center gap-3 text-sm">
           <label className="text-slate-600">
-            時間を進めて試す（日）
+            何日先まで作成するか
             <input name="days" type="number" min={0} max={120} defaultValue={0} className="ml-2 w-20 rounded-lg border border-slate-300 px-2 py-1.5" />
           </label>
-          <button className="rounded-lg bg-brand-600 px-5 py-2 font-bold text-white shadow hover:bg-brand-700">実行</button>
-          <span className="text-xs text-slate-400">0日＝現在時刻。30日などを指定すると期日が到来したものとして生成（動作確認用）。毎日の自動実行は後日設定します。</span>
+          <button className="rounded-lg bg-brand-600 px-5 py-2 font-bold text-white shadow hover:bg-brand-700">原稿を作成</button>
+          <span className="text-xs text-slate-600">0日は現在までの分を作成します。1日以上を指定すると、将来分も実際に配信キューに登録されます。</span>
         </form>
       </section>
 
@@ -33,9 +41,10 @@ export default function AutomationPage() {
           const m = META[st];
           return (
             <section key={st} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="px-5 py-4 text-white" style={{ backgroundColor: m.color }}>
+              <div className="px-5 py-4 bg-slate-950 text-white" style={{ borderTop: `4px solid ${m.color}` }}>
                 <div className="text-[11px] font-bold tracking-widest opacity-80">STAGE {st}</div>
                 <h2 className="text-lg font-black">{m.title}</h2>
+                <Link className="text-sm text-amber-200 hover:underline" href={`/leads?stage=${st}`}>リード {stages[st]}件を見る ›</Link>
               </div>
               <div className="p-5">
                 <p className="text-sm leading-relaxed text-slate-700">{m.goal}</p>
@@ -62,11 +71,13 @@ export default function AutomationPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-sm font-bold text-slate-800">Stage C のクロスセル対象（事業ごとのフック商材）</h2>
         <ul className="grid gap-2.5 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {BUSINESSES.map((b) => (
+          {allWorlds().map((b) => (
             <li key={b.id} className="flex items-center gap-3 rounded-xl border border-slate-100 p-3">
-              <span className="h-8 w-1.5 rounded-full" style={{ backgroundColor: b.hex }} />
+              <Link href={`/b/${b.id}`} aria-label={b.theme.title}>
+                <img src={rosterOf(b)[2].portrait} alt="" loading="lazy" className="h-16 w-16 rounded-xl object-cover" />
+              </Link>
               <span>
-                <span className="block text-xs text-slate-400">{b.name}</span>
+                <span className="block text-xs text-slate-600">{b.theme.title} · {b.name}</span>
                 <span className="font-semibold text-slate-800">{b.hook}</span>
               </span>
             </li>

@@ -37,7 +37,7 @@
 .stats a {display:grid;gap:6px;align-content:start;font-size:12px;color:#c5cbd7;border-top:1px solid #ffffff30;padding-top:12px}
 .stats b {font-size:16px;color:white}
 .stats i {height:2px}
-.stats img {width:100%;aspect-ratio:3;object-fit:cover}
+.stats a>img {width:100%;aspect-ratio:3;object-fit:cover}
 @media(max-width:800px){
  .header {gap:10px;justify-content:space-between}
  .header h1 {font-size:12px}

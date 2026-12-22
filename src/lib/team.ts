@@ -1,3 +1,4 @@
+import { partyPortrait } from "./partyArt";
 import type { Business } from "./businesses";
 import { listCharacters, type CharacterRecord } from "./crm";
 import { STAFF, type Staff } from "./staff";
@@ -43,7 +44,7 @@ export function buildTeam(b: Business, working: Lines, meeting: Lines): TeamMemb
   for (const st of STAFF) {
     const o = chars.find((c) => c.replaces === st.id);
     const cast = CAST[b.id]?.[st.id]; // ワールドの物語に合わせたキャスト（精肉は元のマスコット）
-    const art = cast ? `/api/avatar/${b.id}/${st.id}` : null;
+    const art = partyPortrait(b.id, st.id) ?? (cast ? `/api/avatar/${b.id}/${st.id}` : null);
     team.push({
       key: o ? o.id : st.id,
       baseId: st.id,

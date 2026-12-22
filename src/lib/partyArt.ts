@@ -1,0 +1,13 @@
+// Original artwork is bundled for the seven built-in teams. Uploaded art takes precedence.
+const teams = new Set(["agency", "sports", "war", "oa", "web", "food", "meat"]);
+
+export function partyPortrait(id: string, role: string) {
+  if (!teams.has(id) || (id === "meat" && role === "manager")) return null;
+  return `/party/${id}_${role}.webp`;
+}
+
+export function partyBackdrop(id: string, version?: string) {
+  if (version) return `/api/world-art/${id}?v=${encodeURIComponent(version)}`;
+  if (!teams.has(id) || id === "food" || id === "meat") return undefined;
+  return `/party/${id}_thumb.webp`;
+}

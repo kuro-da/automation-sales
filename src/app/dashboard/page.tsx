@@ -1,3 +1,4 @@
+import { mapWorlds, WorldMap } from "../WorldMap";
 import Link from "next/link";
 import { BUSINESSES, CHANNEL_LABEL } from "@/lib/businesses";
 import { countOutboxByStatus, getBusinessStats, leadBreakdown, listOutboxWithLeads } from "@/lib/crm";
@@ -20,27 +21,20 @@ export default function PortalPage() {
 
   return (
     <div className="space-y-8">
-      {/* Hero */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-brand-900 to-violet-900 p-8 text-white shadow-xl">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand-400/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 left-1/3 h-56 w-56 rounded-full bg-violet-400/20 blur-3xl" />
-        <div className="relative flex flex-wrap items-end justify-between gap-6">
-          <div className="max-w-xl">
-            <p className="text-xs font-semibold tracking-widest text-brand-200">MEDIA BRAIN SALES PORTAL</p>
-            <h1 className="mt-2 text-3xl font-black leading-tight">全6事業の営業を、<br />ひとつの流れで自動化。</h1>
-            <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              アポ獲得 → 定期フォロー → 失注後の別事業クロスセルまで、配信ドラフトを自動で用意。人が確認して送るから安心です。
-            </p>
+      <section className="overflow-hidden rounded-3xl bg-[#090e19] text-white shadow-xl">
+        <header className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
+          <div>
+            <p className="text-xs tracking-[.2em] text-amber-200">MB SALES UNIVERSE</p>
+            <h1 className="mt-1 text-2xl font-bold">営業ダッシュボード</h1>
           </div>
-          <div className="flex gap-3">
-            <Link href="/outbox" className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-900 shadow-lg transition hover:bg-brand-50">
-              配信キューを確認{oc.draft > 0 && <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs">{oc.draft}</span>}
-            </Link>
-            <Link href="/leads#new" className="rounded-xl border border-white/30 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10">
-              ＋ リード登録
-            </Link>
-          </div>
-        </div>
+          <nav className="flex flex-wrap items-center gap-4 text-sm font-bold">
+            <Link href="/today">今日の活動</Link>
+            <Link href="/leads#new">＋ リード登録</Link>
+            <Link href="/automation">自動化フロー</Link>
+            <Link href="/outbox" className="rounded-full bg-amber-200 px-4 py-2 text-slate-950">承認待ち {oc.draft}件 ›</Link>
+          </nav>
+        </header>
+        <WorldMap worlds={mapWorlds()} />
       </section>
 
       {lb.total === 0 && (

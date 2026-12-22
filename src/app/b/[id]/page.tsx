@@ -1,3 +1,4 @@
+import { partyBackdrop } from "@/lib/partyArt";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getWorld } from "@/lib/worlds";
@@ -33,13 +34,13 @@ export default async function WorldOfficePage({ params, searchParams }: { params
   const leadCount = lb.total;
   const dealCount = lb.deals;
   const proposals = countOutbox({ businessId: id });
-  const rankA = lb.rankA || leadCount;
+  const rankA = lb.rankA;
   const leadNames = listLeads({ businessId: id, limit: 30 }).map((l) => l.company); // セリフ用（新しい順に30件で十分）
-  const pct = Math.min(100, Math.round(((Math.min(leadCount, 50) / 50 + dealCount / 10 + Math.min(proposals, 5) / 5 + Math.min(s.drafts, 5) / 5) / 4) * 100));
+  const pct = Math.round(25 * (Math.min(leadCount / 50, 1) + Math.min(dealCount / 10, 1) + Math.min(proposals / 5, 1) + Math.min(s.won / 3, 1)));
   const goals = [
     { label: "新規リード 50件", done: leadCount >= 50 },
     { label: "商談化 10件", done: dealCount >= 10 },
-    { label: "提案書 5件", done: proposals >= 5 },
+    { label: "配信原稿 5件", done: proposals >= 5 },
     { label: "受注 3件", done: s.won >= 3 },
   ];
   const active = listActiveDeals(id, 6);
@@ -49,7 +50,21 @@ export default async function WorldOfficePage({ params, searchParams }: { params
     <div className="space-y-5">
       <Flash msg={msg} />
 
-      <WorldParty t={t} members={team} label={b.id === "meat" ? "とことん871" : t.title} artUrl={art[id] ? `/api/world-art/${id}?v=${encodeURIComponent(art[id])}` : undefined} />
+      <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
+
+      <nav aria-label="営業の進捗" className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-950 p-3 text-white sm:grid-cols-4">
+        {([
+          ["リード", leadCount, `/leads?biz=${id}`],
+          ["定期フォロー", bb, `/leads?biz=${id}&stage=B`],
+          ["承認待ち", s.drafts, `/outbox?biz=${id}&s=draft`],
+          ["担当キャラ", team.length, `/b/${id}/characters`],
+        ] as const).map(([label, value, href]) => (
+          <Link key={href} href={href} className="rounded-xl bg-white/10 px-4 py-3 hover:bg-white/20">
+            <span className="block text-xs text-slate-200">{label} ›</span>
+            <strong className="text-2xl text-amber-200">{value}</strong>
+          </Link>
+        ))}
+      </nav>
 
       <OfficeFloor
         members={team}
@@ -84,8 +99,8 @@ export default async function WorldOfficePage({ params, searchParams }: { params
               {[
                 ["新規リード", `${leadCount} / 50`],
                 ["商談化", `${dealCount} / 10`],
-                ["提案書", `${Math.min(proposals, 5)} / 5`],
-                ["確認待ち", `${s.drafts}件`],
+                ["配信原稿", `${Math.min(proposals, 5)} / 5`],
+                ["受注", `${s.won} / 3`],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b border-dashed border-slate-100">
                   <dt className="text-slate-500">{k}</dt>
