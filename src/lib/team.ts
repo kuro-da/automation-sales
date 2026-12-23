@@ -98,3 +98,8 @@ export function rosterOf(b: Business): Pick<TeamMember, "key" | "name" | "role" 
     .slice(0, 6)
     .map(({ key, name, role, move, rarity, portrait, custom }) => ({ key, name, role, move, rarity, portrait, custom }));
 }
+
+export function fullRoster(b:Business) {
+  const empty={} as Lines;
+  return buildTeam(b,empty,empty).map(({key,name,role,portrait})=>({key,name,role,portrait}));
+}

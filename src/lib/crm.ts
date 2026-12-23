@@ -1,3 +1,5 @@
+import { installGear } from "./gearSchema";
+import { bonusXp } from "./rewardStore";
 import { directOffer } from "./directSales";
 import { randomUUID } from "node:crypto";
 import { isLineUserId, lineInviteText } from "./auto/line";
@@ -101,6 +103,7 @@ function db() {
       CREATE INDEX IF NOT EXISTS idx_activities_lead_created ON activities(lead_id, created_at);
       CREATE INDEX IF NOT EXISTS idx_activities_created ON activities(created_at);
     `);
+    installGear(d);
     ready = true;
   }
   return d;
@@ -735,8 +738,8 @@ interface WorldCounts {
 
 const emptyCounts = (): WorldCounts => ({ leads: 0, won: 0, items: 0, sent: 0, drafts: 0, days: new Set() });
 
-function toWorldStats(c: WorldCounts): WorldStats {
-  const xp = c.leads * 3 + c.items + c.sent * 5 + c.won * 50;
+function toWorldStats(c: WorldCounts, bonus=0): WorldStats {
+  const xp = c.leads * 3 + c.items + c.sent * 5 + c.won * 50 + bonus;
   const level = Math.floor(xp / 40) + 1;
   let streak = 0;
   for (let i = 0; ; i++) {
@@ -801,7 +804,15 @@ export function getAllWorldStats(): { total: WorldStats; byBusiness: Map<string,
     total.drafts += c.drafts;
     for (const x of c.days) total.days.add(x);
   }
-  return { total: toWorldStats(total), byBusiness: new Map([...counts].map(([id, c]) => [id, toWorldStats(c)])) };
+  const bonuses=new Map<string,number>();
+  let sum=0;
+  for(const row of d.prepare("SELECT business_id,SUM(points) AS xp FROM gear_points GROUP BY business_id").all()){
+    const id=String(row.business_id);
+    get(id);
+    bonuses.set(id,Number(row.xp));
+    sum+=Number(row.xp);
+  }
+  return { total: toWorldStats(total,sum), byBusiness: new Map([...counts].map(([id, c]) => [id, toWorldStats(c,bonuses.get(id))])) };
 }
 
 /** 経験値: リード登録3 / 承認待ちドラフト生成1 / 送信・実施5 / 成約50。事業ごとに計算する。 */
@@ -827,7 +838,7 @@ export function getWorldStats(businessId?: string): WorldStats {
     )
     .all(...bargs) as Row[];
   for (const r of dayRows) c.days.add(s(r.day));
-  return toWorldStats(c);
+  return toWorldStats(c,bonusXp(businessId));
 }
 
 /** 事業の WorldStats（未登録の事業は空の値）。 */

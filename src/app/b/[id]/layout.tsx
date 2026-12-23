@@ -1,11 +1,11 @@
-import { Treasury } from "@/components/Treasury";
-import { collected } from "@/lib/rewardStore";
+import { GearProvider, Treasury } from "@/components/Treasury";
+import { collected, equipment, bonusXp } from "@/lib/rewardStore";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getWorld } from "@/lib/worlds";
 import { WorldTabs } from "@/components/WorldTabs";
 import { Campaign } from "@/components/Campaign";
-import { rosterOf } from "@/lib/team";
+import { fullRoster } from "@/lib/team";
 import { partyBackdrop } from "@/lib/partyArt";
 import { countOutbox, getWorldStats, leadBreakdown, listWorldArtVersions } from "@/lib/crm";
 import { autoRunAction } from "../../actions";
@@ -17,12 +17,13 @@ export default async function WorldLayout({ children, params }: { children: Reac
   const stats = getWorldStats(id);
   const leads = leadBreakdown({businessId:id});
   const scene=partyBackdrop(id,listWorldArtVersions()[id]) ?? "/party/"+id+"_scout.webp";
-  return <div className="realm">
+  const crew=fullRoster(b);
+  return <GearProvider key={id} id={id} crew={crew} gear={equipment(id)}><div className="realm">
     <Campaign id={id} title={b.theme.title} world={b.theme.world} name={b.name} scene={scene}
       level={stats.level} xp={stats.xp} progress={stats.levelProgress} rank={stats.rank}
-      crew={rosterOf(b).map(({portrait,name,role})=>({portrait,name,role}))}
+      crew={crew}
       counts={[leads.total,leads.deals,countOutbox({businessId:id}),stats.won]} />
-    <Treasury key={id} id={id} xp={stats.xp} saved={collected(id)}/>
+    <Treasury bonus={bonusXp(id)} xp={stats.xp} saved={collected(id)}/>
     <WorldTabs id={id} />
     <div className="realm-tools">
       <form action={`/b/${id}/leads`}>
@@ -35,5 +36,5 @@ export default async function WorldLayout({ children, params }: { children: Reac
       </form>
     </div>
     <div className="ledger">{children}</div>
-  </div>
+  </div></GearProvider>
 }

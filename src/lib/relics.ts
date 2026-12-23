@@ -13,3 +13,16 @@ export const relics:Record<string,string[]> = {
 export function unlocked(xp:number) {
   return tiers.filter(t=>xp>=t).length;
 }
+
+export const effects = [
+  {event:"lead",label:"リード登録",xp:1},
+  {event:"draft",label:"配信原稿作成",xp:1},
+  {event:"sent",label:"送信完了",xp:2},
+  {event:"won",label:"受注",xp:10},
+  {event:"sent",label:"送信完了",xp:3},
+  {event:"won",label:"受注",xp:25},
+] as const;
+export function effectLabel(i:number) {
+  return effects[i].label+" ＋"+effects[i].xp+" XP";
+}
+export type Loadout=Record<string,number>;

@@ -1,3 +1,4 @@
+import {Insignia} from "./Treasury";
 import type { CSSProperties } from "react";
 import type { Theme } from "@/lib/businesses";
 import { BOSS } from "@/lib/boss";
@@ -129,9 +130,9 @@ export function WorldParty({ t, members, artUrl, label }: { t: Theme; members: M
 function PartyCard({ m, frame, font, size, accent }: { m: Member; frame: CSSProperties; font: CSSProperties; size: string; accent: string }) {
   return (
     <div className={`group relative ${size} transition duration-300 hover:z-20 hover:-translate-y-3 hover:scale-110`}>
-      <div className="rounded-2xl p-1" style={frame}>
+      <div className="relative rounded-2xl p-1" style={frame}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={m.portrait} alt={m.name} className="aspect-square w-full rounded-xl bg-slate-900 object-cover" loading="lazy" />
+        <img src={m.portrait} alt={m.name} className="aspect-square w-full rounded-xl bg-slate-900 object-cover" loading="lazy" /><Insignia who={m.key}/>
       </div>
       <div className="-mt-3 flex justify-center">
         <span className="max-w-full truncate rounded-full bg-black/80 px-2.5 py-0.5 text-xs text-white ring-1 ring-white/30" style={font}>

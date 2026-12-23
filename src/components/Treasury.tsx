@@ -1,8 +1,8 @@
 "use client";
 
-import {useEffect,useRef,useState,useId} from "react";
-import {grades,relics,tiers,unlocked} from "@/lib/relics";
-import {syncRewards} from "@/app/reward-actions";
+import {createContext,useContext,useEffect,useRef,useState,useId,useTransition,type RefObject,type CSSProperties,type ReactNode} from "react";
+import {grades,relics,tiers,unlocked,effects,effectLabel,type Loadout} from "@/lib/relics";
+import {syncRewards,applyGear} from "@/app/reward-actions";
 
 const shapes:Record<string,string>={
   agency:"M32 3 39 24 59 32 39 39 32 61 25 39 5 32 25 24Z M32 16V32H16Z M32 48V32H48Z",
@@ -32,16 +32,68 @@ function Icon({id,tier}:{id:string;tier:number}){
     {tier>2 && <path fill="#ffe59c" d="M9 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM62 51l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z"/>}
   </svg>
 }
-export function Treasury({id,xp,saved}:{id:string;xp:number;saved:number}){
+export type Fighter={key:string;name:string;role:string;portrait:string};
+type GearState={
+  id:string;crew:Fighter[];gear:Loadout;chosen:string;setChosen:(key:string)=>void;
+  dialog:RefObject<HTMLDialogElement|null>;open:(who?:string)=>void;
+};
+const GearContext=createContext<GearState|null>(null);
+export function GearProvider({id,crew,gear,children}:{id:string;crew:Fighter[];gear:Loadout;children:ReactNode}){
   const dialog=useRef<HTMLDialogElement>(null);
+  const [choice,setChosen]=useState(crew[0].key);
+  const chosen=crew.some(m=>m.key===choice)?choice:crew[0].key;
+  function open(who?:string){
+    if(who)setChosen(who);
+    dialog.current?.showModal();
+    if(dialog.current) dialog.current.scrollTop=0;
+  }
+  return <GearContext.Provider value={{id,crew,gear,chosen,setChosen,dialog,open}}>{children}</GearContext.Provider>
+}
+
+export function Insignia({who,large=false}:{who:string;large?:boolean}){
+  const state=useContext(GearContext);
+  const tier=state?.gear[who];
+  if(!state || tier===undefined) return null;
+  const title=relics[state.id][tier]+"　"+effectLabel(tier);
+  return <span className={"gear-aura"+(large?" gear-hero":"")} style={{"--aura":colors[tier]} as CSSProperties} role="img" aria-label={title} title={title}>
+    <span className="gear-gem"><Icon id={state.id} tier={tier}/></span>
+    {large && <span className="gear-caption">{relics[state.id][tier]}<small>{effectLabel(tier)}</small></span>}
+  </span>;
+}
+
+export function GearButton({who}:{who:string}){
+  const state=useContext(GearContext);
+  if(!state) return null;
+  const tier=state.gear[who];
+  return <button type="button" className="gear-link" onClick={()=>state.open(who)}>
+    {tier===undefined?"＋ 装備を選ぶ":<><Icon id={state.id} tier={tier}/><span>{relics[state.id][tier]}<small>{effectLabel(tier)}</small></span></>}　›
+  </button>
+}
+
+export function Treasury({xp,saved,bonus}:{xp:number;saved:number;bonus:number}){
+  const {id,crew,gear,chosen,setChosen,dialog,open}=useContext(GearContext)!;
+  const hero=crew.find(m=>m.key===chosen)!;
+  const [busy,start]=useTransition();
+  const [message,notify]=useState("");
+  function change(tier:number){
+    if(busy || tier===active)return;
+    const owner=crew.find(m=>gear[m.key]===tier);
+    if(owner&&!window.confirm(names[tier]+" を"+owner.name+"から"+hero.name+"に移しますか？"+(active>=0?" 今の装備は宝物庫に戻ります。":"")))return;
+    start(async()=>{
+      try{
+        const result=await applyGear(id,chosen,tier,gear);
+        notify(result.error || (tier<0?hero.name+" の装備を外しました":hero.name+" に「"+names[tier]+"」を装備しました"));
+      }catch{notify("装備を保存できませんでした。接続を確認してください")}
+    });
+  }
   const [total,setTotal]=useState(saved);
-  const [selected,equip]=useState(-1);
   const [fresh,announce]=useState(false);
   const [failed,fail]=useState(false);
   const [retry,again]=useState(0);
-  const key="mb-relic-"+id;
   const count=Math.max(saved,total,unlocked(xp));
-  const active=selected>=0 && selected<count?selected:count-1;
+  const active=gear[chosen]??-1;
+  const equipped=Object.values(gear);
+  const featured=fresh?count-1:equipped.length?Math.max(...equipped):Math.max(0,count-1);
   const target=tiers[count];
   const prize=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
@@ -52,25 +104,21 @@ export function Treasury({id,xp,saved}:{id:string;xp:number;saved:number}){
     return ()=>{clearTimeout(timer);node.close()};
   },[fresh,total]);
   useEffect(()=>{
-    try {
-      const stored=Number(localStorage.getItem(key)??-1);
-      if(Number.isInteger(stored)) equip(stored);
-    } catch {}
     if(unlocked(xp)<=saved) return;
     let live=true;
     syncRewards(id).then(n=>{if(live){setTotal(n);announce(n>saved);fail(false);}}).catch(()=>{if(live)fail(true)});
     return ()=>{live=false};
-  },[id,xp,saved,key,retry]);
+  },[id,xp,saved,retry]);
   const names=relics[id];
   if(!names) return null;
   return <>
-    <button type="button" aria-haspopup="dialog" className="relic-strip" data-fresh={fresh} onClick={()=>{dialog.current?.showModal();announce(false)}}>
-      <Icon id={id} tier={fresh?count-1:Math.max(0,active)}/>
-      <span aria-live="polite"><small>{fresh?"アイテム獲得！":active<0?"最初の宝物":"装備中"}</small>
-        <b>{names[fresh?count-1:Math.max(0,active)]}</b></span>
+    <button type="button" aria-haspopup="dialog" className="relic-strip" data-fresh={fresh} onClick={()=>{open();announce(false);notify("")}}>
+      <Icon id={id} tier={featured}/>
+      <span aria-live="polite"><small>{fresh?"アイテム獲得！":equipped.length?"装備中 "+equipped.length+"人":count?"装備を選ぶ":"最初の宝物"}</small>
+        <b>{names[featured]}</b></span>
       <span className="loot-meter"><small>{target?names[count]+" まで あと "+Math.max(0,target-xp)+" XP":"全アイテム獲得！"}</small>
         <i><span style={{width:(target?Math.min(100,xp/target*100):100)+"%"}}/></i></span>
-      <strong>宝物庫　{count}/{tiers.length} ›</strong>
+      <strong>装備・宝物庫　{count}/{tiers.length} ›</strong>
     </button>
     <dialog className="reward-show" ref={prize} aria-label="アイテム獲得" onClick={e=>{if(e.target===e.currentTarget)prize.current?.close()}}>
       {count>0 && <>
@@ -87,16 +135,46 @@ export function Treasury({id,xp,saved}:{id:string;xp:number;saved:number}){
       </>}
     </dialog>
     {failed && <button onClick={()=>again(r=>r+1)}>獲得記録を保存できませんでした。再試行</button>}
-    <dialog className="vault" ref={dialog} aria-label="宝物庫">
+    <dialog className="vault gear-vault" onClose={()=>{notify("");announce(false)}} ref={dialog} aria-label="宝物庫">
       <button className="vault-close" autoFocus onClick={()=>dialog.current?.close()}>閉じる ×</button>
-      <div className="overline">TREASURY　/　{xp} XP</div><h2>宝物庫　{count} / {tiers.length}</h2>
-      <p>リード 1件で 3 XP、配信原稿 1件で 1 XP、送信済みならさらに 5 XP、受注 1件で 50 XP。</p>
-      <div className="inventory">{names.map((name,i)=><button key={name} disabled={i>=count} aria-pressed={i===active}
-        onClick={()=>{equip(i);try{localStorage.setItem(key,String(i))}catch{}}}>
-        <small>{grades[i]}　{tiers[i]} XP</small><Icon id={id} tier={i}/><b>{name}</b>
-        <small>{i>=count?"あと "+(tiers[i]-xp)+" XP":active===i?"◆ 装備中":"装備する"}</small>
-      </button>)}</div>
-      <p>獲得アイテムはワールドで共有。装備はこのブラウザの見た目に反映されます。</p>
+      <div className="overline">EQUIPMENT　/　{xp.toLocaleString()} XP</div>
+      <h2>宝物庫　{count} / {tiers.length}</h2>
+      <p>仲間を選び、装備するアイテムを選択。装備後の営業活動でチーム全体にXPが加算されます。</p>
+      <div className="gear-roster" role="group" aria-label="装備する仲間">
+        {crew.map(m=><button type="button" key={m.key} aria-pressed={chosen===m.key} disabled={busy}
+          onClick={()=>{setChosen(m.key);notify("")}}>
+          <span className="gear-portrait"><img src={m.portrait} alt=""/><Insignia who={m.key}/></span>
+          <span>{m.name}</span>
+        </button>)}
+      </div>
+      <div className="gear-board">
+        <div className="gear-preview">
+          <div className="gear-portrait"><img key={chosen} src={hero.portrait} alt={hero.name}/><Insignia who={chosen}/></div>
+          <div>
+            <small>{hero.role}</small><h3>{hero.name}</h3>
+            {active>=0?<><b>{names[active]}</b><p>{effectLabel(active)}</p>
+              <button type="button" disabled={busy} onClick={()=>void change(-1)}>装備を外す</button></>:<p>装備なし</p>}
+          </div>
+        </div>
+        <div className="inventory">{names.map((name,i)=>{
+          const owner=crew.find(m=>gear[m.key]===i);
+          return <button key={name} type="button" disabled={i>=count||busy} aria-pressed={i===active}
+            onClick={()=>void change(i)}>
+            <small>{grades[i]}　{tiers[i]} XP</small><Icon id={id} tier={i}/><b>{name}</b>
+            <span>{effectLabel(i)}</span>
+            <small>{i>=count?"あと "+(tiers[i]-xp)+" XP":active===i?"◆ 装備中":owner?owner.name+" から移す":"装備する"}</small>
+          </button>
+        })}</div>
+      </div>
+      <div role="status" className="gear-feedback">{busy?"装備を保存中…":message||"1人1点。仲間の装備効果は合算されます。"}</div>
+      <div className="gear-totals">
+        <strong>装備で獲得　＋{bonus.toLocaleString()} XP</strong>
+        {["lead","draft","sent","won"].map(event=>{
+          const list=Object.values(gear).map(t=>effects[t]).filter(e=>e.event===event);
+          return list.length?<span key={event}>{list[0].label} ＋{list.reduce((n,e)=>n+e.xp,0)} XP</span>:null;
+        })}
+      </div>
+      <p>基本XPはリード登録 3、配信原稿作成 1、送信 5、受注 50。装備はワールドで共有されます。</p>
     </dialog>
   </>
 }

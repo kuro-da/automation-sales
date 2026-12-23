@@ -302,3 +302,137 @@ body:has(.game-menu[open],.reward-show[open],.vault[open]){overflow:hidden}
   .field-banner p{font-size:12px}
   .expedition-body>.ledger,.realm>:is(.ledger,.realm-tabs,.realm-tools,.relic-strip){width:96%}
 }
+
+
+
+/* Character equipment */
+.gear-portrait{position:relative;display:block;isolation:isolate;border-radius:14px}
+.gear-aura{position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:1;box-shadow:inset 0 0 0 2px var(--aura),inset 0 0 24px color-mix(in srgb,var(--aura) 62%,transparent),0 0 14px color-mix(in srgb,var(--aura) 53%,transparent)}
+.gear-gem{position:absolute;display:grid;place-items:center;bottom:-5%;right:-4%;width:38%;max-width:90px;aspect-ratio:1;background:radial-gradient(#263658,#050917);border:1px solid var(--aura);border-radius:50%;box-shadow:0 0 0 3px #0a1423,0 0 16px var(--aura)}
+.gear-gem svg{width:80%;filter:drop-shadow(0 0 5px var(--aura))}
+.seal .gear-aura{border-radius:50%}
+.seal .gear-gem{top:-7%;bottom:auto;right:-8%}
+.seal b{z-index:2}
+.cast-cut{position:relative}
+.gear-hero{background:radial-gradient(ellipse at 47% 62%,transparent 26%,color-mix(in srgb,var(--aura) 28%,transparent) 96%);box-shadow:none;clip-path:inherit}
+.gear-hero:before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 52%,var(--aura)),radial-gradient(circle at 90% 62%,white 1px,transparent 2px) 0 0/49px 79px;opacity:.3;mask-image:linear-gradient(transparent 22%,black 72%)}
+.gear-hero .gear-gem{width:22%;bottom:30%;right:24%;transform:rotate(10deg)}
+.gear-caption{position:absolute;bottom:25%;left:15%;padding:6px 12px;background:#0b1227ee;border-left:3px solid var(--aura);color:var(--aura);font:900 clamp(12px,1.2vw,20px) var(--serif);text-shadow:0 1px black}
+.gear-caption small{display:block;font:700 11px/1.5 sans-serif;color:white}
+[data-compact=true] .gear-caption{display:none}
+[data-compact=true] .gear-hero .gear-gem{width:13%;bottom:28%}
+.gear-link{display:flex;align-items:center;justify-content:center;gap:6px;margin:8px 0;padding:9px 12px;border:1px solid #a58146;border-radius:8px;background:linear-gradient(120deg,#19283e,#090f19);font-weight:700;font-size:13px;color:#ffe1a1;text-align:left}
+.gear-link:hover{background:#283a56}
+.gear-link svg{width:30px}
+.gear-link small{display:block;color:#f2f6fa}
+.vault.gear-vault{width:min(950px,96vw);padding:20px 24px;scrollbar-width:thin;max-height:94dvh}
+.gear-vault .vault-close{position:sticky;top:0;background:#101928;z-index:4;border:1px solid var(--edge);border-radius:6px;padding:9px 12px}
+.gear-roster{display:flex;gap:8px;overflow-x:auto;padding:12px 4px;scrollbar-width:thin}
+.gear-roster button{display:flex;align-items:center;flex:1;min-width:118px;gap:8px;background:#081327;border:1px solid #596478;border-radius:9px;padding:7px 9px;color:#eee;font-weight:bold;font-size:12px}
+.gear-roster button[aria-pressed=true]{background:#483522;border-color:#ffe195;box-shadow:0 0 0 2px #ffdf812e}
+.gear-roster button>span:last-child{overflow-wrap:anywhere}
+.gear-roster .gear-portrait{width:44px;flex:none;border-radius:5px}
+.gear-roster img,.gear-preview img{aspect-ratio:1;width:100%;border-radius:inherit;object-fit:cover;object-position:50% 10%}
+.gear-board{display:grid;grid-template-columns:30% 1fr;gap:16px}
+.gear-preview{padding:14px;border:1px solid var(--edge);border-radius:14px;background:linear-gradient(#151f33,#080e19);text-align:center;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.gear-preview .gear-portrait{width:100%}
+.gear-preview h3{font:900 22px var(--serif);margin:4px 0}
+.gear-preview b{color:var(--glint);font-size:14px}
+.gear-preview button{border:1px solid #ffffff60;border-radius:6px;padding:6px 12px;margin-top:6px;font-size:12px}
+.gear-vault .inventory{margin:0;gap:8px}
+.gear-vault .inventory button{gap:5px}
+.gear-vault .inventory button>span{font-size:12px;color:#b4f2dd}
+.gear-vault .inventory svg{width:clamp(42px,7vh,68px)}
+.gear-vault .inventory button[aria-pressed=true]{background:linear-gradient(140deg,#503b27,#101c30)}
+.gear-feedback{padding:10px 0;color:#ffe3a1;font-size:13px;font-weight:700}
+.gear-totals{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;border-block:1px solid var(--edge);padding:10px 0;margin-bottom:10px;font-size:12px;color:#b4f2dd}
+.gear-totals strong{font-size:15px;color:var(--gold)}
+@media(prefers-reduced-motion:no-preference){
+  .gear-gem{animation:loot-rise .42s ease-out}
+}
+@media(max-width:760px){
+  .gear-caption{display:none}
+  .gear-hero .gear-gem{width:26%;bottom:36%;right:28%}
+  .vault.gear-vault{padding:12px}
+  .gear-vault h2{font-size:21px}
+  .gear-vault p{font-size:12px}
+  .gear-board{display:flex;flex-direction:column;gap:10px}
+  .gear-preview{flex-direction:row;text-align:left;justify-content:flex-start;padding:8px 14px;gap:18px}
+  .gear-preview .gear-portrait{width:88px;flex:none}
+  .gear-preview h3{font-size:17px;margin:0}
+  .gear-preview button{margin-top:2px;padding:5px 10px}
+  .gear-vault .inventory{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gear-vault .inventory button{padding:8px 2px;gap:4px;font-size:12px}
+  .gear-roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px 0}
+  .gear-roster button{min-width:0;font-size:11px;gap:6px;padding:5px}
+  .gear-roster .gear-portrait{width:30px}
+  .gear-link{padding:8px;font-size:12px}
+}
+
+/* The illustrated meeting lounge keeps the scene separate from interactive party members. */
+.field-lounge{background:#0a1322;color:#fff5d8;isolation:isolate;overflow:hidden;border:1px solid #947345;border-radius:15px;box-shadow:0 12px 30px #14131f2e;scroll-margin-top:12px}
+.field-lounge header,.field-actions,.field-line,.field-crew button,.field-agenda{display:flex;align-items:center;gap:12px}
+.field-lounge header{justify-content:space-between;padding:16px 24px;flex-wrap:wrap;background:linear-gradient(110deg,#162434,#0a1322)}
+.field-lounge header small,.field-title small{font:bold 11px Georgia;letter-spacing:.2em;color:var(--glint)}
+.field-lounge h2,.field-title strong{display:block;font:900 clamp(20px,2.2vw,36px)/1.35 var(--serif);letter-spacing:.05em}
+.field-actions{gap:6px;flex-wrap:wrap}
+.field-actions button{background:#ffffff0a;border:1px solid #f7dc9e59;border-radius:6px;padding:9px 14px;font-size:13px;color:#ffecbd;font-weight:700}
+.field-actions button:is(:hover,[aria-pressed=true]){background:#ffe1a4;color:#29211a}
+.field-lounge header .field-actions button:first-child{background:linear-gradient(#fff2c5,#e6bc75);color:#331e0b}
+.lounge-art{position:relative;overflow:hidden;aspect-ratio:2.28;background:#08101d}
+.lounge-art img{width:100%;height:100%;object-fit:cover;object-position:center 42%;transition:filter .55s,object-position .5s}
+.lounge-art[data-night=true] img{filter:brightness(.64) saturate(.86)}
+.lounge-art[data-night=true]:after{content:"";position:absolute;inset:0;background:linear-gradient(#292e70b3,#29439333);mix-blend-mode:color}
+.lounge-art[data-cam=top]{aspect-ratio:16/9.05}
+.lounge-art[data-cam=top] img{object-fit:contain}
+.lounge-art[data-cam=close] img{width:117%;height:117%;max-width:none;margin:-5% auto 0 -8.5%;object-position:center 28%}
+.field-title{position:absolute;z-index:1;bottom:0;left:0;right:0;padding:7% 3% 2%;background:linear-gradient(transparent,#070f20ed);text-shadow:0 2px 8px #050912}
+.field-title strong{font-size:clamp(22px,2.7vw,42px)}
+.field-line{background:linear-gradient(110deg,#192840,#080e1b);border-block:1px solid var(--edge);padding:15px 3%;gap:20px}
+.field-line .gear-portrait{width:64px;flex:none}
+.field-line .gear-portrait img,.field-crew img{width:100%;aspect-ratio:1;object-fit:cover;object-position:center 8%;border-radius:inherit}
+.field-line b{color:var(--glint);font-size:16px}
+.field-line small{color:#e6dcbf;font-size:12px}
+.field-line p{font-size:15px;color:white;margin-top:4px;line-height:1.6}
+.field-line .field-actions{margin-left:auto;flex:none}
+.field-crew{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:14px}
+.field-crew button{padding:10px 8px;gap:10px;text-align:left;min-width:0;border:1px solid #465064;border-radius:9px;background:#142134}
+.field-crew button:is(:hover,[aria-pressed=true]){border-color:var(--glint);background:linear-gradient(115deg,color-mix(in srgb,var(--glint) 18%,#111b2e),#111a2a)}
+.field-crew .gear-portrait{width:40%;max-width:62px;flex:none;border-radius:8px}
+.field-crew b{font-size:14px}
+.field-crew small{display:block;color:#dbdfe8;font-size:11px}
+.field-agenda{flex-wrap:wrap;background:#fcf6e9;color:#354253;gap:10px 24px;font-size:13px;padding:16px 3%}
+.field-agenda strong{color:#755225}
+.gear-hero .gear-caption{left:22%;bottom:22%;max-width:56%}
+@media(max-width:1060px){
+  .field-crew{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .field-line{flex-wrap:wrap;gap:12px}
+  .field-line>div:first-of-type{flex:1}
+  .field-line .field-actions{width:100%;justify-content:end}
+  .field-line .field-actions button{padding:7px 12px}
+  .lounge-art{aspect-ratio:16/9}
+}
+@media(max-width:620px){
+  .field-lounge{margin-inline:-9px}
+  .field-lounge header{padding:12px;gap:8px}
+  .field-lounge header small,.field-title small{font-size:9px;letter-spacing:.12em}
+  .field-actions button{padding:8px 10px;font-size:12px}
+  .field-title strong{font-size:18px}
+  .field-line .gear-portrait{width:50px}
+  .field-line p{font-size:13px}
+  .field-line b{font-size:14px}
+  .field-line small{font-size:10px}
+  .field-line .field-actions{justify-content:center}
+  .field-line .field-actions button{flex:1}
+  .field-crew{padding:8px;gap:5px}
+  .field-crew button{padding:6px 2px;flex-direction:column;text-align:center;gap:4px}
+  .field-crew .gear-portrait{width:52%}
+  .field-crew b{font-size:12px}
+  .field-crew small{font-size:10px}
+  .field-agenda{display:grid;grid-template-columns:1fr 1fr;padding:10px;font-size:11px;gap:6px}
+  .field-agenda strong{grid-column:1/-1}
+}
+@media(prefers-reduced-motion:reduce){.lounge-art img{transition:none}}
+.lounge-jump{display:inline-block;color:#ffdf99;font-size:13px;letter-spacing:.04em;padding-block:9px 4px;border-bottom:1px solid #f9cd7d99;font-weight:700}
+.lounge-jump:hover{color:white}
+@media(max-width:700px){.lounge-jump{font-size:11px}}

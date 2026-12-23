@@ -15,3 +15,13 @@ export function recordRewards(id:string,xp:number) {
   `).run(id,earned);
   return collected(id);
 }
+
+export function equipment(id:string):Record<string,number> {
+  return Object.fromEntries(getDb().prepare("SELECT member,tier FROM world_gear WHERE business_id=? ORDER BY member").all(id)
+    .map(row=>[String(row.member),Number(row.tier)]));
+}
+
+export function bonusXp(id?:string) {
+  const row=getDb().prepare("SELECT SUM(points) AS xp FROM gear_points"+(id?" WHERE business_id=?":"")).get(...(id?[id]:[]));
+  return Number(row?.xp??0);
+}
