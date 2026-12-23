@@ -1,7 +1,7 @@
 "use client";
 
 import {GearButton,Insignia} from "./Treasury";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 
 export interface Member {
   key: string;
@@ -47,6 +47,22 @@ const locations: Record<string,[string,string,string,string]> = {
 const TONE = { ok: "text-emerald-700", warn: "text-amber-700", info: "text-slate-700" } as const;
 type Cam = "default" | "top" | "close";
 
+function Deck({state,failed}:{state:import("./loungeScene").DeckState;failed:()=>void}){
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const current=useRef(state);
+  useEffect(()=>{current.current=state},[state]);
+  const fallback=useRef(failed);
+  useEffect(()=>{
+    const el=canvas.current, lost=fallback.current; el?.addEventListener("webglcontextlost",lost);
+    let alive=true,dispose:(()=>void)|undefined;
+    import("./loungeScene").then(({mount})=>{
+      if(alive && canvas.current) dispose=mount(canvas.current,()=>current.current);
+    }).catch(()=>{if(alive)fallback.current()});
+    return ()=>{el?.removeEventListener("webglcontextlost",lost);alive=false;dispose?.()};
+  },[]);
+  return <canvas ref={canvas} aria-label="仕事中の仲間たちの3Dシーン" style={{position:"absolute",inset:0,width:"100%",height:"100%",display:"block",touchAction:"pan-y",cursor:"grab"}}/>;
+}
+
 export function OfficeFloor({ worldId, members, leadNames, goals, agenda, hud, quest, logo, accent, accent2 }: Props) {
   const [place,mission,council,description]=locations[worldId];
   const [inMeeting,setMeeting]=useState(false);
@@ -55,6 +71,9 @@ export function OfficeFloor({ worldId, members, leadNames, goals, agenda, hud, q
   const [chosen,choose]=useState<string|null>(null);
   const [step,setStep]=useState(0);
   const [paused,pause]=useState(false);
+  const [flat,setFlat]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const deck=!flat&&!failed;
   const holder=step%members.length;
   const me=members.find(m=>m.key===chosen)??members[holder];
   const lines=inMeeting?me.meet:me.work;
@@ -77,16 +96,23 @@ export function OfficeFloor({ worldId, members, leadNames, goals, agenda, hud, q
         <header>
           <div><small>MEETING LOUNGE　 /　{logo.sub}</small><h2>{place}</h2></div>
           <div className="field-actions">
+            {<button type="button" onClick={()=>{setFlat(deck);setFailed(false)}}>{deck?"イラスト":failed?"3Dを再試行":worldId==="meat"?"3D甲板":"3D表示"}</button>}
             <button type="button" aria-pressed={inMeeting} onClick={()=>setMeeting(v=>!v)}>{inMeeting?"活動に戻る":council+"を開く"}</button>
             <button type="button" onClick={()=>setNight(v=>!v)}>{night?"昼に戻す":"夜景"}</button>
             <button type="button" onClick={()=>setCam(cam==="default"?"close":cam==="close"?"top":"default")}>{cam==="default"?"近景":cam==="close"?"全景":"標準"}</button>
           </div>
         </header>
-        <div className="lounge-art" data-cam={cam} data-night={night}>
+        {deck?<div style={{position:"relative",width:"100%",aspectRatio:"1.85",minHeight:220,overflow:"hidden",background:"#122639"}}>
+          <Deck key={worldId} failed={()=>setFailed(true)} state={{world:worldId,active:members.indexOf(me),select:i=>{if(members[i])choose(members[i].key)},night,meeting:inMeeting,paused,cam}}/>
+          <div className="field-title" style={{pointerEvents:"none",display:"flex",alignItems:"end",justifyContent:"space-between",padding:"4% 2% 1%"}}>
+            <strong style={{fontSize:"clamp(14px,2vw,26px)"}}>{inMeeting?council:mission}</strong>
+            <span style={{fontSize:"clamp(9px,1vw,14px)",color:"white"}}>左右にドラッグ・仲間をタップ</span>
+          </div>
+        </div>:<div className="lounge-art" data-cam={cam} data-night={night}>
           <img src={"/lounge/"+worldId+".webp"} loading="lazy" alt={description}/>
           <div className="field-title"><small>{inMeeting?"COUNCIL":"FIELD QUEST"}</small><strong>{inMeeting?council:mission}</strong></div>
         </div>
-        <div className="field-line">
+        }<div className="field-line">
           <span className="gear-portrait"><img src={me.portrait} alt=""/><Insignia who={me.key}/></span>
           <div><b>{me.name}　<small>{me.role}</small></b><p>{line}</p></div>
           <div className="field-actions">
