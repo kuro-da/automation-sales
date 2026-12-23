@@ -165,6 +165,17 @@ export async function createUser(username: string, password: string, role: Role)
   return { id, username: name, role, fromEnv: false };
 }
 
+/**
+ * 「ログインなしで入る」用のユーザー（このPCから開いたときだけ。判定は呼び出し側の isLocalRequest）。
+ * 環境変数の管理者、なければ最初に登録された管理者。管理者がいなければ null（その場合は quickStartUser の出番）。
+ */
+export function localAdminUser(): AuthUser | null {
+  const env = envAdmin();
+  if (env) return envUser(env.username);
+  const row = db().prepare("SELECT * FROM auth_users WHERE role = 'admin' ORDER BY created_at LIMIT 1").get() as UserRow | undefined;
+  return row ? rowUser(row) : null;
+}
+
 /** パスワード変更。そのユーザーの全セッションを無効にする */
 export async function setUserPassword(userId: string, password: string): Promise<void> {
   const p = passwordProblem(password);

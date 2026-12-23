@@ -1,9 +1,9 @@
-import { quickStartAction } from "../auto-actions/auth-actions";
+import { localAdminLoginAction, quickStartAction } from "../auto-actions/auth-actions";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { safeNextPath } from "@/lib/auth-edge";
-import { currentUser, isLocalRequest, needsFirstUser, quickStartUser } from "@/lib/auth";
+import { currentUser, isLocalRequest, localAdminUser, needsFirstUser, quickStartUser } from "@/lib/auth";
 import { LoginForm } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const h = await headers();
   const local = firstRun && isLocalRequest(h);
   const quick = local && quickStartUser(h);
+  const adminQuick = !firstRun && process.env.STAFF_CLOUD !== "1" && isLocalRequest(h) ? localAdminUser() : null;
 
   return (
     // サイドバー付きのレイアウトの上に全画面で重ねる
@@ -35,6 +36,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
 
+        {adminQuick && (
+          <form action={localAdminLoginAction} className="mb-5">
+            <input type="hidden" name="next" value={next} />
+            <button type="submit" className="w-full rounded-xl bg-slate-900 px-5 py-4 text-base font-bold text-amber-200 shadow hover:bg-slate-800">
+              ログインなしで入る →
+            </button>
+            <p className="mt-1.5 text-center text-xs text-slate-500">このPCから開いたときだけ表示（{adminQuick.username} として入ります）</p>
+          </form>
+        )}
         {quick ? (
           <>
             <form action={quickStartAction}>

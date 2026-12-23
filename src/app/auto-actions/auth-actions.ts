@@ -17,6 +17,7 @@ import {
   isLocalRequest,
   loginBlocked,
   quickStartUser,
+  localAdminUser,
   needsFirstUser,
   recordLoginFailure,
   requireAdmin,
@@ -44,6 +45,16 @@ export async function quickStartAction(form: FormData): Promise<void> {
   if (!user || h.get("origin") !== "http://" + h.get("host")) redirect("/login");
   await startSession(user);
   redirect(safeNextPath(form.get("next"), "/dashboard"));
+}
+
+/** このPC（localhost）から開いたときだけ、パスワードなしで既存の管理者として入る。社員用クラウドでは使えない */
+export async function localAdminLoginAction(form: FormData): Promise<void> {
+  const h = await headers();
+  const ok = process.env.STAFF_CLOUD !== "1" && isLocalRequest(h) && h.get("origin") === "http://" + h.get("host");
+  const user = ok ? localAdminUser() : null;
+  if (!user) redirect("/login");
+  await startSession(user);
+  redirect(safeNextPath(form.get("next")));
 }
 
 export async function loginAction(_prev: LoginState | null, form: FormData): Promise<LoginState> {
