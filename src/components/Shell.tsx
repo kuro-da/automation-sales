@@ -2,6 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
+import Link from "next/link";
+import { Suspense } from "react";
+import { MissionHeading } from "./MissionHeading";
+import "./expedition.css";
 import { Nav } from "./Nav";
 
 type Biz = { id: string; short: string; name: string; hex: string };
@@ -49,6 +53,8 @@ function MapLink({ world, float }: { world: WorldChrome; float?: boolean }) {
 /** トップ（ワールド選択）は全画面のゲーム画面、それ以外はサイドバー付きの業務画面。 */
 export function Shell({ businesses, world, children }: { businesses: Biz[]; world?: WorldChrome; children: React.ReactNode }) {
   const pathname = usePathname();
+  const menu = useRef<HTMLDialogElement>(null);
+  useEffect(()=>{menu.current?.close()},[pathname]);
   if (pathname.startsWith("/book/") || pathname === "/login") return <>{children}</>;
   const chrome = world && !isCustomerPage(pathname) ? world : undefined;
   if (pathname === "/")
@@ -63,10 +69,27 @@ export function Shell({ businesses, world, children }: { businesses: Biz[]; worl
       </>
     );
   return (
-    <div className="min-h-screen" data-world={chrome ? "ship" : undefined}>
-      <Nav businesses={businesses} top={chrome && <MapLink world={chrome} />} />
-      <main className="lg:pl-64">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">{children}</div>
+    <div className="expedition min-h-screen" data-realm={pathname.startsWith("/b/") ? pathname.split("/")[2] : "hub"} data-world={chrome ? "ship" : undefined}>
+      <div className="gamebar">
+        <button type="button" aria-haspopup="dialog" onClick={()=>menu.current?.showModal()}>
+          <svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><path d="M0 2H22M0 9H16M0 16H22" stroke="currentColor" strokeWidth="2"/></svg> メニュー
+        </button>
+        <Link href="/" className="gamebrand">MB <span>WORLD QUEST</span></Link>
+        <nav><Link href="/today">今日の依頼</Link><Link href="/">世界地図</Link></nav>
+      </div>
+      <dialog ref={menu} className="game-menu" aria-label="営業メニュー" onClick={e=>{
+        if(e.target===e.currentTarget || (e.target as Element).closest("a")) menu.current?.close();
+      }}>
+        <button autoFocus onClick={()=>menu.current?.close()}>閉じる　×</button>
+        <Nav businesses={businesses} top={chrome && <MapLink world={chrome} />} />
+      </dialog>
+      <main>
+        <div className="expedition-body">
+          {pathname.startsWith("/b/") ? children : <>
+            <Suspense fallback={null}><MissionHeading businesses={businesses}/></Suspense>
+            <div className="ledger">{children}</div>
+          </>}
+        </div>
       </main>
     </div>
   );
