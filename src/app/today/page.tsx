@@ -47,6 +47,13 @@ export default function TodayPage() {
     <div className="space-y-5">
       <PageHeader title="今日やること" desc={`${date.replace(/-/g, "/")}　人がやる作業を、急ぐ順に並べています。0件のものは下にまとめます。`} />
 
+      <section className="daily-track" aria-label="本日の依頼状況">
+        <div><b>対応待ち {open.length} 種類</b><span>残り 0 件の項目　{done.length} / {tasks.length}</span></div>
+        <div>{tasks.map(t=><Link href={t.href} key={t.key} data-clear={!t.n} title={t.title}>
+          <strong>{t.n ? t.n+"件" : "✓"}</strong>
+          {({inbox:"返信",deals:"商談",result:"結果",draft:"承認",calls:"架電",approved:"送信"} as Record<string,string>)[t.key]}
+        </Link>)}</div>
+      </section>
       <section className="grid gap-3 sm:grid-cols-3">
         <Stat label="今日のアポ" value={`${appts.length}件`} />
         <Stat label="今日の架電" value={`${called.total}件`} sub={called.byOutcome.appointment ? `うちアポ ${called.byOutcome.appointment}件` : undefined} />

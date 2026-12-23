@@ -50,7 +50,9 @@ export default async function WorldOfficePage({ params, searchParams }: { params
     <div className="space-y-5">
       <Flash msg={msg} />
 
+      <details className="party-view"><summary>仲間の集合絵を見る　＋</summary>
       <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
+      </details>
 
       {id === "agri" && (
         <details className="rounded-2xl bg-gradient-to-r from-blue-950 to-sky-800 text-white">
@@ -105,9 +107,9 @@ export default async function WorldOfficePage({ params, searchParams }: { params
         </div>
       )}
 
-      {/* 本日の進捗 / 進行中の案件 / お知らせ */}
-      <section className="grid gap-4 lg:grid-cols-3">
-        <Card title="本日の進捗">
+      {/* 目標の進捗 / 進行中の案件 / お知らせ */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card title="目標の進捗">
           <div className="flex items-center gap-5">
             <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(${t.accent} ${pct}%, #e2e8f0 0)` }}>
               <div className="grid h-[76px] w-[76px] place-items-center rounded-full bg-white text-xl font-black text-slate-900">{pct}%</div>
