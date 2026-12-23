@@ -86,13 +86,14 @@ export default async function WorldOfficePage({ params, searchParams }: { params
 
       <Link href={`/deals?biz=${id}`} className="block rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-amber-200">{b.short}の商談ボード　期限・見積・受注を確認 →</Link>
       <OfficeFloor
+        worldId={id}
         members={team}
         leadNames={leadNames}
         goals={goals}
         agenda={script.agenda}
         hud={{ rank: s.rank, level: s.level, xp: s.xp, xpNext: s.level * 40, progress: s.levelProgress, streak: s.streak, power: s.xp * 20 + s.level * 100 }}
         quest={{ name: "有望リードを増やす", prospect: [rankA, 20], deal: [dealCount, 3] }}
-        logo={{ title: b.id === "meat" ? "とことん871 AI営業オフィス" : `${t.title} AI営業オフィス`, sub: "VIRTUAL SALES FLOOR" }}
+        logo={{ title: b.id === "meat" ? "とことん871 AI営業オフィス" : `${t.title} AI営業オフィス`, sub: t.world }}
         accent={t.accent}
         accent2={t.accent2}
       />

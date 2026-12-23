@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
 
-type Hero = { portrait:string; name:string; role:string };
+import {Insignia} from "./Treasury";
+type Hero = { key:string; portrait:string; name:string; role:string };
 type Props = {
   id:string; title:string; world:string; name:string; scene:string;
   level:number; rank:string; xp:number; progress:number;
@@ -50,18 +51,18 @@ export function Campaign(p:Props) {
   const npc=p.crew[room?.[1]??member];
   const focus=room?.[0]??(next<0 && chosen===null?"全目標を達成！":chapters[p.id]?.[i]??label);
   const lead=room?.[1]??member;
-  const sidekicks=[2,3,0,1,5,4].filter(n=>n!==lead);
+  const sidekicks=(p.id==="meat"?[3,2,1,5,0,4]:[2,3,0,1,5,4]).filter(n=>n!==lead);
   return <section className="campaign" data-compact={!!room} style={{"--scene":'url("'+p.scene+'")'} as CSSProperties}>
     <div className="landscape">
       <div className="cast-splash" aria-hidden="true">
         {[sidekicks[0],lead,sidekicks[1]].map((index,slot)=>
           <div className="cast-cut" key={slot}>
-            <img key={index} src={p.crew[index].portrait} alt="" fetchPriority="high" />
+            <img key={index} src={p.crew[index].portrait} alt="" fetchPriority="high" /><Insignia who={p.crew[index].key} large/>
           </div>)}
       </div>
       <div className="realm-heading">
         <div className="overline">{p.world}</div>
-        {room?<strong>{p.title}</strong>:<h1>{p.title}</h1>}{p.name!==p.title && <p>{p.name}</p>}
+        {room?<strong>{p.title}</strong>:<h1>{p.title}</h1>}{p.name!==p.title && <p>{p.name}</p>}{!room && <a href="#lounge" className="lounge-jump">ミーティングラウンジへ ↓</a>}
       </div>
       <div className="level-box">
         <div><strong>Lv. {p.level}</strong> <span>{p.rank}</span></div>
@@ -71,7 +72,7 @@ export function Campaign(p:Props) {
     </div>
     {!room && <div className="trail" role="group" aria-label="目標を選んで作戦を確認">
       {stages.map(([name,target,who],k)=><button type="button" key={name} onClick={()=>select(k)} aria-pressed={i===k} data-clear={clear[k]}>
-        <span className="seal"><img src={p.crew[who].portrait} alt=""/><b>{clear[k]?"✓":"0"+(k+1)}</b></span>
+        <span className="seal"><img src={p.crew[who].portrait} alt=""/><Insignia who={p.crew[who].key}/><b>{clear[k]?"✓":"0"+(k+1)}</b></span>
         <span className="quest-stats">{name}<strong>{p.counts[k].toLocaleString()} <small>/ {target}</small></strong>
           <i><span style={{width:Math.min(100,p.counts[k]*100/target)+"%"}}/></i>
         </span>

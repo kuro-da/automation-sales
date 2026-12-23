@@ -1,3 +1,4 @@
+import {GearButton,Insignia} from "@/components/Treasury";
 import { notFound } from "next/navigation";
 import { getBusiness } from "@/lib/businesses";
 import { listCharacters } from "@/lib/crm";
@@ -41,8 +42,8 @@ export default async function CharactersPage({ params, searchParams }: { params:
               <article key={m.key} className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={m.portrait} alt={m.name} className="h-24 w-24 shrink-0 rounded-xl bg-slate-900 object-contain" />
-                  <div className="min-w-0 flex-1">
+                  <div className="gear-portrait shrink-0"><img src={m.portrait} alt={m.name} className="h-24 w-24 shrink-0 rounded-xl bg-slate-900 object-contain" /><Insignia who={m.key}/></div>
+                  <div className="min-w-0 flex-1"><GearButton who={m.key}/>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-black text-slate-900">{m.name}</span>
                       <span className="rounded px-1.5 py-0.5 text-[10px] font-black text-white" style={{ backgroundColor: m.rarity === "SSR" ? t.accent : "#64748b" }}>{m.rarity}</span>
