@@ -1,3 +1,4 @@
+import { agriOffer } from "../agri";
 import { directOffer } from "../directSales";
 /**
  * ライター：テンプレのドラフト（outbox status=draft, email/line）を、事業定義＋リード調査をもとに
@@ -223,7 +224,7 @@ export async function personalizeDrafts(opts: { businessId?: string; limit: numb
       continue;
     }
     const base = getBusiness(lead.businessId);
-    const b = base && directOffer(base, lead.meta.product);
+    const b = base && agriOffer(directOffer(base, lead.meta.product), lead.meta.type, lead.company);
     const offer = offerOf(item);
     const lc = checkLead(item, lead, b);
     if (!b || b.draft || (item.offerBusinessId && (!offer || offer.draft)) || lc.block.length) {

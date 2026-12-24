@@ -50,6 +50,7 @@ export function getDb(): DatabaseSync {
     );
   `);
 
+  db.exec("CREATE TABLE IF NOT EXISTS world_relics (business_id TEXT PRIMARY KEY, earned INTEGER NOT NULL DEFAULT 0)");
   _db = db;
   scheduleOptimize(db);
   return db;

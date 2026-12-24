@@ -1,3 +1,4 @@
+import { AgriSales } from "@/components/AgriSales";
 import { partyBackdrop } from "@/lib/partyArt";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -50,12 +51,28 @@ export default async function WorldOfficePage({ params, searchParams }: { params
     <div className="space-y-5">
       <Flash msg={msg} />
 
+      <OfficeFloor
+        worldId={id}
+        members={team}
+        leadNames={leadNames}
+        goals={goals}
+        agenda={script.agenda}
+        hud={{ rank: s.rank, level: s.level, xp: s.xp, xpNext: s.level * 40, progress: s.levelProgress, streak: s.streak, power: s.xp * 20 + s.level * 100 }}
+        quest={{ name: "有望リードを増やす", prospect: [rankA, 20], deal: [dealCount, 3] }}
+        logo={{ title: b.id === "meat" ? "とことん871 AI営業オフィス" : `${t.title} AI営業オフィス`, sub: t.world }}
+        accent={t.accent}
+        accent2={t.accent2}
+      />
+
+      <details className="party-view"><summary>仲間の集合絵を見る　＋</summary>
       {id === "agri" ? (
         <img className="block h-auto w-full rounded-2xl" src={partyBackdrop(id, art[id])} alt={t.title} />
       ) : (
         <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
       )}
+      </details>
 
+      {id === "agri" && <AgriSales />}
       {id === "agri" && (
         <details className="rounded-2xl bg-gradient-to-r from-blue-950 to-sky-800 text-white">
           <summary className="cursor-pointer px-5 py-4 font-bold">
@@ -87,17 +104,7 @@ export default async function WorldOfficePage({ params, searchParams }: { params
       {(id === "food" || id === "meat") && <Link className="block rounded-xl bg-slate-900 p-4 font-bold text-amber-200" href={`/ads?brand=${id}`}>{id === "food" ? "千与の予約件数・人数と広告費" : "とことんの販売点数・売上と広告費"} →</Link>}
 
       <Link href={`/deals?biz=${id}`} className="block rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-amber-200">{b.short}の商談ボード　期限・見積・受注を確認 →</Link>
-      <OfficeFloor
-        members={team}
-        leadNames={leadNames}
-        goals={goals}
-        agenda={script.agenda}
-        hud={{ rank: s.rank, level: s.level, xp: s.xp, xpNext: s.level * 40, progress: s.levelProgress, streak: s.streak, power: s.xp * 20 + s.level * 100 }}
-        quest={{ name: "有望リードを増やす", prospect: [rankA, 20], deal: [dealCount, 3] }}
-        logo={{ title: b.id === "meat" ? "とことん871 AI営業オフィス" : `${t.title} AI営業オフィス`, sub: "VIRTUAL SALES FLOOR" }}
-        accent={t.accent}
-        accent2={t.accent2}
-      />
+
 
       {id === "meat" && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white p-4 text-sm">
@@ -109,9 +116,9 @@ export default async function WorldOfficePage({ params, searchParams }: { params
         </div>
       )}
 
-      {/* 本日の進捗 / 進行中の案件 / お知らせ */}
-      <section className="grid gap-4 lg:grid-cols-3">
-        <Card title="本日の進捗">
+      {/* 目標の進捗 / 進行中の案件 / お知らせ */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card title="目標の進捗">
           <div className="flex items-center gap-5">
             <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(${t.accent} ${pct}%, #e2e8f0 0)` }}>
               <div className="grid h-[76px] w-[76px] place-items-center rounded-full bg-white text-xl font-black text-slate-900">{pct}%</div>

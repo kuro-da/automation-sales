@@ -8,7 +8,8 @@ export function partyPortrait(id: string, role: string) {
 
 export function partyBackdrop(id: string, version?: string) {
   if (version) return `/api/world-art/${id}?v=${encodeURIComponent(version)}`;
+  if (id === "meat") return "/lounge/port.webp";
   if (id === "agri") return "/agri_map.webp";
-  if (!teams.has(id) || id === "food" || id === "meat") return undefined;
+  if (!teams.has(id) || id === "food") return undefined;
   return `/party/${id}_thumb.webp`;
 }
