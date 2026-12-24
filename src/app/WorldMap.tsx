@@ -35,23 +35,33 @@ export function mapWorlds() {
 }
 
 export function WorldMap({ worlds }: { worlds: ReturnType<typeof mapWorlds> }) {
+  const farm = worlds.find(w => w.id === "agri");
   return (
-    <nav className={css.scene} aria-label="ワールドを選択">
-      {worlds.map(({id,title,index,short}) => {
-        if (index < 0 || index >= map.length) return null;
-        const [,x,y,area] = map[index];
-        const [legend, subtitle, compact] = legends[id];
-        return (
-          <Link key={id} href={`/b/${id}`} prefetch={false} aria-label={`${legend}（${title === legend ? short : title}）`}
-            className={css.region} data-world={id}
-            style={{"--area":`polygon(${area})`, "--x":x+"%", "--y":y+"%"} as CSSProperties}>
-            <span className={css.label}>
-              <small>0{index+1}<span>{subtitle}</span></small>
-              <strong>{legend}</strong><em>{compact}</em>
-            </span>
-          </Link>
-        );
-      })}
+    <nav aria-label="ワールドを選択">
+      <div className={css.scene}>
+        {worlds.map(({id,title,index,short}) => {
+          if (index < 0 || index >= map.length) return null;
+          const [,x,y,area] = map[index];
+          const [legend, subtitle, compact] = legends[id];
+          return (
+            <Link key={id} href={`/b/${id}`} prefetch={false} aria-label={`${legend}（${title === legend ? short : title}）`}
+              className={css.region} data-world={id}
+              style={{"--area":`polygon(${area})`, "--x":x+"%", "--y":y+"%"} as CSSProperties}>
+              <span className={css.label}>
+                <small>0{index+1}<span>{subtitle}</span></small>
+                <strong>{legend}</strong><em>{compact}</em>
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+      {farm && (
+        <Link className={css.farm} href="/b/agri" prefetch={false}>
+          <img src="/agri_map.webp" alt="" loading="lazy" />
+          <span><small>{legends.agri[1]}</small><strong>{farm.title}</strong></span>
+          <span aria-hidden="true">→</span>
+        </Link>
+      )}
     </nav>
   );
 }

@@ -58,5 +58,17 @@
 }
 @media(prefers-reduced-motion:reduce){.label{transition:none}}
 
+/* アグリは地図の写真の下中央に重ねる */
 .scene::before{content:"";position:absolute;inset:64% 30% 0;pointer-events:none;background:linear-gradient(transparent 56%,#090e19bb 100%),url(/agri_map.webp) center top/100% auto no-repeat;mask-image:linear-gradient(90deg,transparent,#000 11% 89%,transparent),linear-gradient(transparent,#000 10% 84%,transparent);mask-composite:intersect}
 .scene .region[data-world=agri]:is(:hover,:focus-visible) .label{left:50%;scale:1.08}
+.farm {
+  display:flex; align-items:center; gap:clamp(12px,3vw,42px);
+  width:94%; max-width:1200px; margin:16px auto;
+  background:#10231e; color:#fff9e7; border:1px solid #dbc48a55;
+  border-radius:14px; overflow:hidden;
+}
+.farm img {width:clamp(108px,32%,300px);height:auto;display:block}
+.farm small {display:block;color:#d5dfb6;font-size:clamp(10px,1.2vw,14px)}
+.farm strong {font:bold clamp(16px,2.3vw,30px) "Yu Mincho",serif}
+.farm span:last-child {margin-left:auto;padding-right:4%;font-size:22px;color:#efd298}
+.farm:hover,.farm:focus-visible {border-color:#efd298;background:#193328}

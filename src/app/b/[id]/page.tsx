@@ -50,7 +50,11 @@ export default async function WorldOfficePage({ params, searchParams }: { params
     <div className="space-y-5">
       <Flash msg={msg} />
 
-      <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
+      {id === "agri" ? (
+        <img className="block h-auto w-full rounded-2xl" src={partyBackdrop(id, art[id])} alt={t.title} />
+      ) : (
+        <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
+      )}
 
       {id === "agri" && (
         <details className="rounded-2xl bg-gradient-to-r from-blue-950 to-sky-800 text-white">
