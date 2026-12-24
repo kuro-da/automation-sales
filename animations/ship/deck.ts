@@ -38,6 +38,7 @@ ctx.font="bold 154px Arial";ctx.textAlign="center";ctx.fillStyle="white";ctx.fil
 const emblem=new T.CanvasTexture(flag);emblem.colorSpace=T.SRGBColorSpace;
 const black=new T.MeshBasicMaterial({map:emblem,side:T.DoubleSide});
 const flags:T.Mesh[]=[];
+const sails:T.Mesh[]=[];
 for(const x of [-7,0,7]){
  const y=x===0?14.25:12.8;
  beam(brass,x,y/2,-6,.18,y,.18);
@@ -47,12 +48,12 @@ for(const x of [-7,0,7]){
  const pos=sail.attributes.position;
  for(let j=0;j<pos.count;j++)pos.setZ(j,.84*Math.cos(pos.getX(j)*.46)*Math.cos(pos.getY(j)*.44));
  sail.computeVertexNormals();
- mesh(sail,red,x,y-5.59,-5.8);
+ sails.push(mesh(sail,red,x,y-5.59,-5.8));
  for(const offset of [-2.04,-5.55,-9.06])beam(brass,x,y+offset,-5.75,6.92,.113,.12);
- ring(x,y-4.09,-4.96,1.31);
+ ring(x,y-4.09,-4.36,1.31);
  for(let k=0;k<8;k++){
    const a=k*Math.PI/4;
-   mesh(new T.ConeGeometry(.208,k%2?1.02:1.72,5),brass,x-.72*Math.sin(a),y-4.09+.72*Math.cos(a),-4.81).rotation.z=a;
+   mesh(new T.ConeGeometry(.208,k%2?1.02:1.72,5),brass,x-.72*Math.sin(a),y-4.09+.72*Math.cos(a),-4.25).rotation.z=a;
  }
 }
 for(let row=0;row<4;row++){
@@ -116,12 +117,30 @@ const crew=worlds.map((world,k)=>Array.from({length:k?6:7},(_,i)=>{
  ship.add(p.root);
  return p;
 }));
+// The wake travels astern while the camera tracks the hull.
+const foam=new Float32Array(1200*3);
+const spray=new T.BufferGeometry();
+spray.setAttribute("position",new T.BufferAttribute(foam,3));
+const drops=new T.Points(spray,new T.PointsMaterial({color:0xd5f9ff,size:.092,transparent:true,opacity:.83}));
+drops.frustumCulled=false;
+scene.add(drops);
+const caption=document.getElementById("caption")!;
+const skip=document.getElementById("skip")!;
+const portal=document.querySelector<HTMLAnchorElement>("#portal")!;
+if(location.protocol==="file:")portal.href="../../../animations/agri/index.html#agri-room";
+if(parent!==window)portal.hidden=true;
+let playing=false;
+function finish(){
+ playing=false;
+ skip.hidden=true;
+ caption.style.opacity="0";
+}
 const nav=document.querySelector("nav")!,roster=document.querySelector("#roster")!;
 let current=-1,selected=-1,angle=0;
 const center=new T.Vector3(),aim=new T.Vector3(0,4,0);
 let distance=40;
 function choose(k:number,i=-1){
- current=k;selected=i;angle=0;
+ finish();current=k;selected=i;angle=0;
  nav.querySelectorAll("button").forEach((b,j)=>b.classList.toggle("active",j===k+1));
  roster.replaceChildren();
  crew.forEach((team,n)=>team.forEach((p,j)=>{p.root.visible=k<0||k===n&&(i<0||j===i)||k===0&&n>0||k>0&&n===0}));
@@ -142,7 +161,7 @@ function choose(k:number,i=-1){
  const b=document.createElement("button");b.textContent=label;b.onclick=()=>choose(j-1);nav.append(b);
 });
 choose(-1);
-canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointerdown=e=>{finish();canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))angle=Math.max(-.48,Math.min(.48,angle+e.movementX*.006))};
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 let visible=true,start=0,last=0;
@@ -151,18 +170,68 @@ new ResizeObserver(()=>{
  const w=canvas.clientWidth,h=canvas.clientHeight;
  camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
 }).observe(canvas);
-window.addEventListener("message",e=>{if(e.source===parent&&e.data==="depart"){start=0;choose(-1)}});
+
+function depart(){
+ choose(-1);
+ start=0;
+ playing=!reduced;
+ skip.hidden=!playing;
+}
+document.getElementById("depart")!.onclick=depart;
+skip.onclick=()=>choose(-1);
+window.addEventListener("message",e=>{if(e.source===parent&&e.data==="depart")depart()});
+depart();
+const smooth=(x:number)=>{const a=T.MathUtils.clamp(x,0,1);return a*a*(3-2*a)};
+// A low pass along the seven reliefs, a crane above the rail, then a wide reveal.
+function voyage(t:number,wide:number){
+ const pan=smooth(t/3.3),rise=smooth((t-2.25)/2.2),pull=smooth((t-4.25)/4.1);
+ const aspect=Math.min(1,camera.aspect/1.3);
+ const focus=new T.Vector3(
+   (-5.7+11.4*pan)*(1-rise)+4.7*rise*(1-pull),
+   -1.72+4.22*rise+1.8*pull,
+   3.68-2.1*rise-1.58*pull);
+ const yaw=.38-.68*pan-.16*rise+.46*pull;
+ const radius=T.MathUtils.lerp((6.1+5.3*rise)/aspect,wide,pull);
+ const elevation=.035+rise*.26-pull*.118;
+ camera.position.set(Math.sin(yaw)*radius,elevation*radius,Math.cos(yaw)*radius).add(focus);
+ camera.lookAt(focus);
+ camera.rotateZ((.055-.12*pan)*(1-pull));
+ caption.style.opacity=String(smooth((t-6.4)/.7)*(1-smooth((t-8.65)/.95)));
+ caption.style.transform="scale("+(1+.32*(1-smooth((t-6.4)/.8)))+")";
+ if(t>=9.65)finish();
+}
+
 renderer.setAnimationLoop(ms=>{
  if(!visible||ms-last<32)return;
  last=ms;if(!start)start=ms;
  const t=reduced?0:(ms-start)*.001;
+ const speed=playing?smooth((t-2)/2.6)*(1-smooth((t-7)/3)):0;
+ for(let n=0;n<foam.length/3;n++){
+   const u=(n*.618034+t*(.41+.11*Math.sin(n)))%1;
+   const side=n%2?1:-1;
+   foam[n*3]=side*(8.2+u*(2.4+speed*2.8)+Math.cos(n*42)*.46);
+   foam[n*3+1]=-4.12+4*u*(1-u)*(.22+speed*1.4)*(.45+.55*Math.sin(89*n));
+   foam[n*3+2]=3.68-u*(5+speed*4)+Math.sin(n*29)*.54;
+ }
+ spray.attributes.position.needsUpdate=true;
+ for(const sail of sails){
+   const p=sail.geometry.attributes.position;
+   for(let j=0;j<p.count;j++){
+     const x=p.getX(j),y=p.getY(j);
+     p.setZ(j,(.74+.63*speed+.09*Math.sin(t*3+x)) * Math.cos(x*.46)*Math.cos(y*.44));
+   }
+   p.needsUpdate=true;
+   sail.geometry.computeVertexNormals();
+ }
  const water=sea.geometry.attributes.position;
  for(let j=0;j<water.count;j++){
    const x=water.getX(j),z=water.getZ(j);
    water.setY(j,.168*Math.sin(x*.85+t*1.3+z)+.085*Math.cos(z*2-t*1.7-x*.32));
  }
  water.needsUpdate=true;
- ship.position.y=.067*Math.sin(t*1.25);
+ ship.position.y=(.067+.14*speed)*Math.sin(t*1.65);
+ ship.rotation.z=(.006+.021*speed)*Math.sin(t*1.98);
+ ship.rotation.x=-.022*speed;
  for(const f of flags){
    const p=f.geometry.attributes.position;
    for(let j=0;j<p.count;j++)p.setZ(j,(p.getX(j)+1.58)*.106*Math.sin(3*p.getX(j)-t*4));
@@ -174,7 +243,7 @@ renderer.setAnimationLoop(ms=>{
    p.head.rotation.y=.16*Math.sin(a);
    p.eyes.scale.y=Math.sin(.73*a)>.997?.25:1;
    p.body.position.y=.016*Math.sin(2*a);
-   p.arms[0].rotation.z=-.21-.075*Math.cos(a);
+   p.arms[0].rotation.z=-.21-.075*Math.cos(a)-speed*(i%2?1.9:.68)*(1+.13*Math.sin(4*a));
  })});
  const w=selected>=0?2.95:current<0?25:current===0?19:10.3;
  const h=selected>=0?3.57:current<0?19.8:4.15;
@@ -185,5 +254,6 @@ renderer.setAnimationLoop(ms=>{
  const turn=angle+(current<0&&!reduced?.22*Math.exp(-t*.7)+.035*Math.sin(t*.63):0);
  camera.position.copy(aim).add(new T.Vector3(Math.sin(turn),current<0?.177:.035,Math.cos(turn)).multiplyScalar(distance));
  camera.lookAt(aim);
+ if(playing)voyage(t,desired);
  renderer.render(scene,camera);
 });

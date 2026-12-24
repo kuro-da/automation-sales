@@ -24,6 +24,7 @@ export default function WorldSelectPage() {
         <div className={css.boss}><span>BOSS</span>ヒカリ</div>
         <small>TEAM LV.{all.total.level}　承認待ち {all.total.drafts}</small>
         <nav>
+          <a href="/login/voyage/index.html">宝船、出航</a>
           <Link href="/dashboard">ダッシュボード</Link>
           <Link href="/prospects" className="font-bold text-amber-200">新規開拓</Link>
           <Link href="/deals" className="font-bold text-amber-200">商談ボード</Link>

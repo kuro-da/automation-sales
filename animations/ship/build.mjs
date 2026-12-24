@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {resolve,dirname} from "node:path";
 // Keep the standalone preview usable via file:// without a server or CDN.
 await build({
- entryPoints:["animations/ship/deck.ts"],bundle:true,minify:true,outfile:"animations/ship/deck.js",
+ entryPoints:["animations/ship/deck.ts"],bundle:true,minify:true,outfile:"public/login/voyage/deck.js",
  banner:{js:"/*! Three.js - MIT license, see THREE-LICENSE.txt */"},
  plugins:[{name:"local-deck",setup(b){
    b.onResolve({filter:/.*/},({path,importer})=>{

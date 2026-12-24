@@ -36,6 +36,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
 
+        <a href="/login/voyage/index.html" className="mb-5 block rounded-xl bg-slate-950 p-3 text-center font-bold text-amber-200">七福神の宝船　出航を見る →</a>
+
         {adminQuick && (
           <form action={localAdminLoginAction} className="mb-5">
             <input type="hidden" name="next" value={next} />

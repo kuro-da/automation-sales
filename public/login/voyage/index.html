@@ -1,0 +1,27 @@
+﻿<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>宝船、出航｜MB SALES UNIVERSE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#030b1c;color:#fff;font:14px system-ui;text-align:center;min-height:100dvh}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px clamp(10px,3vw,48px)}
+header{border-bottom:1px solid #967245;color:#ffe3a1;font:600 clamp(16px,2vw,26px) serif;letter-spacing:.1em}
+small{font:11px Georgia;letter-spacing:.24em;color:#d3b380}
+main{position:relative;background:radial-gradient(ellipse at 28% 56%,#ffcd73 0%,#df784b 10%,#385892 40%,#061430 78%);overflow:hidden}
+main:after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 8vh #02081d85}
+canvas{width:100%;height:clamp(310px,calc(100dvh - 212px),84dvh);display:block;cursor:grab;touch-action:pan-y}
+nav,#roster{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:5px 10px}
+button,a{background:#0a1e3b;border:1px solid #3e5475;border-radius:5px;color:#eef5ff;padding:8px 13px;cursor:pointer;text-decoration:none;font:600 14px system-ui}
+button:hover,.active,a:hover,#depart{color:#171224;background:linear-gradient(#fff0b2,#e8b255);border-color:#ffeab3}
+#roster button{font-size:14px}#roster:empty{display:none}
+#caption{position:absolute;top:10%;left:3%;width:24%;pointer-events:none;font:700 clamp(22px,3.65vw,74px) serif;letter-spacing:.13em;text-shadow:0 3px 4px #100813,0 0 24px #0a152a;color:#fff0c4;opacity:0}
+#caption span{display:block;font:600 clamp(10px,1vw,15px) Georgia;letter-spacing:.46em}
+#skip{position:absolute;right:2%;bottom:4%;z-index:2;background:#061228c9;color:white}
+@media(max-width:750px){canvas{height:56dvh}button,a{padding:7px;font-size:12px}small{display:none}header{font-size:16px}footer{justify-content:center}#skip{bottom:2%}#caption{top:3%;left:0;width:100%}}
+</style></head><body>
+<header><small>MB　/　SALES UNIVERSE</small>七福神の宝船<a id="portal" href="/?from=voyage">世界地図へ →</a></header>
+<main><canvas aria-label="船体に七福神を飾り、8世界の仲間48人を乗せた宝船"></canvas>
+<div id="caption"><span>MEDIA BRAIN</span>宝船、出航</div><button id="skip" hidden>スキップ ›</button></main>
+<footer><small>VIII WORLDS　/　48 CREW</small><button id="depart">▶ 出航をもう一度</button><small>ドラッグで視点を変更</small></footer>
+<nav aria-label="世界を選択"></nav><div id="roster"></div>
+<script src="deck.js"></script></body></html>
