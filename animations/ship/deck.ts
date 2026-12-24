@@ -288,7 +288,7 @@ function voyage(t:number,wide:number){
  caption.style.opacity=String(smooth((t-6.85)/.7)*(1-smooth((t-8.65)/.95)));
  caption.style.setProperty("--glow",(150-200*smooth((t-7.55)/1.34))+"%");
  caption.style.transform="scale("+(1+.13*(1-smooth((t-6.85)/.8)))+")";
- if(t>=9.65)finish();
+ if(t>=9.65){finish();window.dispatchEvent(new Event("voyage:complete"));}
 }
 
 renderer.setAnimationLoop(ms=>{

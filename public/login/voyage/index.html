@@ -42,10 +42,11 @@ button:hover,.active,a:hover,#depart{color:#171224;background:linear-gradient(#f
 }
 #skip{position:absolute;right:2%;bottom:4%;z-index:2;background:#061228c9;color:white}
 @media(max-width:750px){canvas{height:56dvh}button,a{padding:7px;font-size:12px}small{display:none}header{font-size:16px}footer{justify-content:center}#skip{bottom:2%}}@media(max-width:750px) and (orientation:portrait){#caption{top:2%;left:0;width:100%}}
+[hidden]{display:none!important}
 </style></head><body>
 <header><small>MB　/　SALES UNIVERSE</small>七福神の宝船<a id="portal" href="/?from=voyage">世界地図へ →</a></header>
 <main><canvas aria-label="船体に七福神を飾り、8世界の仲間48人を乗せた宝船"></canvas>
 <div id="caption"><span>メディアブレイン</span><i aria-hidden="true"><b></b></i><strong>宝船　出航！</strong><i aria-hidden="true">✦</i></div><button id="skip" hidden>スキップ ›</button></main>
 <footer><small>VIII WORLDS　/　48 CREW</small><button id="depart">▶ 出航をもう一度</button><small>ドラッグで視点を変更</small></footer>
 <nav aria-label="世界を選択"></nav><div id="roster"></div>
-<script src="deck.js"></script></body></html>
+<script src="deck.js"></script><script src="entry.js"></script></body></html>
