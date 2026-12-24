@@ -1,6 +1,6 @@
 ﻿<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>宝船、出航｜MB SALES UNIVERSE</title>
+<title>メディアブレイン　宝船　出航！</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#030b1c;color:#fff;font:14px system-ui;text-align:center;min-height:100dvh}
@@ -14,14 +14,38 @@ nav,#roster{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:5
 button,a{background:#0a1e3b;border:1px solid #3e5475;border-radius:5px;color:#eef5ff;padding:8px 13px;cursor:pointer;text-decoration:none;font:600 14px system-ui}
 button:hover,.active,a:hover,#depart{color:#171224;background:linear-gradient(#fff0b2,#e8b255);border-color:#ffeab3}
 #roster button{font-size:14px}#roster:empty{display:none}
-#caption{position:absolute;top:10%;left:3%;width:24%;pointer-events:none;font:700 clamp(22px,3.65vw,74px) serif;letter-spacing:.13em;text-shadow:0 3px 4px #100813,0 0 24px #0a152a;color:#fff0c4;opacity:0}
-#caption span{display:block;font:600 clamp(10px,1vw,15px) Georgia;letter-spacing:.46em}
+#caption{
+ position:absolute;top:7%;left:1%;width:25%;pointer-events:none;opacity:0;
+ font-family:"Yu Mincho","Hiragino Mincho ProN","MS Mincho",serif;
+ font-weight:900;white-space:nowrap;isolation:isolate;z-index:1;
+}
+#caption:before{content:"";position:absolute;inset:-55% -18%;z-index:-1;
+ background:radial-gradient(ellipse,#140e28ed 5%,#24102b99 37%,transparent 69%)}
+#caption span{display:block;letter-spacing:.16em;color:#ffedb4;font-size:1.68vw;
+ text-shadow:0 2px 4px #12091d,0 0 6px #8c4314}
+#caption strong{display:block;font-size:4.1vw;line-height:1.24;letter-spacing:-.055em;
+ padding-left:.2em;font-weight:900;color:transparent;
+ background:linear-gradient(112deg,transparent 40%,#fffef1 49%,transparent 58%) var(--glow,150%) 0/250% 100% no-repeat,
+ linear-gradient(#ffba3e 4%,#fffbd5 26%,#ffda61 46%,#b45103 53%,#ffd241 67%,#fff5ab 79%,#dc7e0f 96%);
+ background-clip:text;-webkit-background-clip:text;-webkit-text-stroke:.018em #ffed99;
+ filter:drop-shadow(0 .045em #891d0a) drop-shadow(0 .045em #380e05) drop-shadow(0 .058em .05em #090517)}
+#caption i{display:flex;align-items:center;justify-content:center;gap:.45em;
+ font:normal 1.1vw/1 Georgia;color:#fff4b3;filter:drop-shadow(0 1px 2px #62320d)}
+#caption i:before,#caption i:after{content:"";height:3px;width:39%;
+ background:linear-gradient(90deg,transparent,#ffc344 60%,#fffbd0);clip-path:polygon(0 50%,100% 0,100% 100%)}
+#caption i:after{transform:rotate(180deg)}
+#caption b{display:inline-block;transform:rotate(45deg);width:.58em;height:.58em;
+ background:#b20c18;border:1px solid #ffd260;box-shadow:0 0 .6em #ffbb35}
+@media(max-width:750px) and (orientation:portrait){
+ #caption span{font-size:3.55vw}#caption strong{font-size:min(9vw,5vh)}#caption i{font-size:2.3vw}
+ #caption i:before,#caption i:after{width:27%}
+}
 #skip{position:absolute;right:2%;bottom:4%;z-index:2;background:#061228c9;color:white}
-@media(max-width:750px){canvas{height:56dvh}button,a{padding:7px;font-size:12px}small{display:none}header{font-size:16px}footer{justify-content:center}#skip{bottom:2%}#caption{top:3%;left:0;width:100%}}
+@media(max-width:750px){canvas{height:56dvh}button,a{padding:7px;font-size:12px}small{display:none}header{font-size:16px}footer{justify-content:center}#skip{bottom:2%}}@media(max-width:750px) and (orientation:portrait){#caption{top:2%;left:0;width:100%}}
 </style></head><body>
 <header><small>MB　/　SALES UNIVERSE</small>七福神の宝船<a id="portal" href="/?from=voyage">世界地図へ →</a></header>
 <main><canvas aria-label="船体に七福神を飾り、8世界の仲間48人を乗せた宝船"></canvas>
-<div id="caption"><span>MEDIA BRAIN</span>宝船、出航</div><button id="skip" hidden>スキップ ›</button></main>
+<div id="caption"><span>メディアブレイン</span><i aria-hidden="true"><b></b></i><strong>宝船　出航！</strong><i aria-hidden="true">✦</i></div><button id="skip" hidden>スキップ ›</button></main>
 <footer><small>VIII WORLDS　/　48 CREW</small><button id="depart">▶ 出航をもう一度</button><small>ドラッグで視点を変更</small></footer>
 <nav aria-label="世界を選択"></nav><div id="roster"></div>
 <script src="deck.js"></script></body></html>
