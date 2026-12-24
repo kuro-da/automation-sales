@@ -2,6 +2,9 @@ import Link from "next/link";
 import { PageHeader } from "@/components/badges";
 import { Flash } from "@/components/Flash";
 import { STAFF, type Staff } from "@/lib/staff";
+import { partyPortrait } from "@/lib/partyArt";
+import { CAST } from "@/lib/cast";
+import { BOSS } from "@/lib/boss";
 import { getMailConfig } from "@/lib/mailer";
 import { planAll, type Pace, type PaceStatus } from "@/lib/auto/pacing";
 import { cycleStatus } from "@/lib/auto/orchestrator";
@@ -149,25 +152,27 @@ function BusinessCard({ p, running, clicks }: { p: Pace; running: boolean; click
 function StaffCard({ s, runs }: { s: Staff; runs: AgentRun[] }) {
   const map = STAFF_AGENTS[s.id];
   const last = runs.find((r) => map.agents.includes(r.agent));
+  // 新規開拓は天下開拓陣のキャストが担う（旧マスコットは使わない）
+  const name = CAST.war?.[s.id]?.name ?? s.name;
   return (
-    <div className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-      <img src={`/staff/${s.id}-portrait.png`} alt={s.name} className="h-16 w-16 shrink-0 rounded-xl bg-slate-900 object-contain" />
+    <div className="flex gap-3 rounded-2xl border border-amber-400/40 bg-slate-950 p-3 text-amber-50 shadow-sm">
+      <img src={partyPortrait("war", s.id) ?? `/staff/${s.id}-portrait.png`} alt={name} className="h-16 w-16 shrink-0 rounded-xl border border-amber-300/60 bg-slate-900 object-cover object-top" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="font-bold text-slate-900">{s.name}</span>
-          <span className="truncate text-[11px] text-slate-400">{map.job}</span>
+          <span className="font-serif font-bold text-amber-100">{name}</span>
+          <span className="truncate text-[11px] text-amber-200/60">{map.job}</span>
         </div>
         {last ? (
           <>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-amber-100/60">
               <span className={`h-2 w-2 rounded-full ${!last.finishedAt ? "animate-pulse bg-sky-500" : last.ok ? "bg-emerald-500" : "bg-rose-500"}`} />
               {fmt(last.startedAt)}・{AGENT_LABEL[last.agent]}
               {last.businessId && `・${businessName(last.businessId)}`}
             </div>
-            <p className="mt-1 line-clamp-2 text-xs text-slate-700">{last.finishedAt ? last.summary : "実行中…"}</p>
+            <p className="mt-1 line-clamp-2 text-xs text-amber-50/90">{last.finishedAt ? last.summary : "実行中…"}</p>
           </>
         ) : (
-          <p className="mt-1 text-xs text-slate-400">まだ実行していません</p>
+          <p className="mt-1 text-xs text-amber-100/50">まだ実行していません</p>
         )}
       </div>
     </div>
@@ -215,7 +220,7 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
             </button>
           </form>
           <form action={runCycleAction}>
-            <button disabled={status.running} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-bold text-white shadow hover:bg-brand-700 disabled:opacity-50">
+            <button disabled={status.running} className="rounded-lg border border-amber-200 bg-gradient-to-b from-amber-100 to-amber-400 px-5 py-2 text-sm font-bold text-slate-950 shadow hover:from-amber-50 hover:to-amber-300 disabled:opacity-50">
               {status.running ? "実行中…" : "今すぐ1サイクル実行"}
             </button>
           </form>
@@ -268,10 +273,10 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
       </div>
 
       {/* グループ全体 */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-brand-900 to-violet-900 p-6 text-white shadow-xl">
+      <section className="relative overflow-hidden rounded-3xl border border-amber-400/50 bg-gradient-to-br from-[#0b142b] via-slate-950 to-[#2a1606] p-6 text-white shadow-xl">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold tracking-widest text-brand-200">MEDIA BRAIN GROUP</p>
+            <p className="text-xs font-semibold tracking-widest text-amber-300">MEDIA BRAIN GROUP　/　七福神の宝船</p>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="text-sm text-slate-300">今月のアポ</span>
               <span className="text-5xl font-black">{group.actual}</span>
@@ -293,7 +298,7 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
               ["初回配信/日", sum("firstTouches")],
               ["架電/日", sum("calls")],
             ].map(([l, v]) => (
-              <div key={l as string} className="rounded-xl bg-white/10 px-4 py-2">
+              <div key={l as string} className="rounded-xl border border-amber-300/30 bg-white/5 px-4 py-2">
                 <div className="text-2xl font-black">{v}</div>
                 <div className="text-[11px] text-slate-300">{l}</div>
               </div>
@@ -314,7 +319,15 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
 
       {/* AI社員 */}
       <section>
-        <h2 className="mb-3 text-sm font-bold text-slate-800">AI社員の稼働状況</h2>
+        <div className="mb-3 flex items-center gap-3 rounded-2xl border border-amber-400/50 bg-slate-950 p-3 text-amber-50">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={BOSS.image} alt={BOSS.name} className="h-14 w-14 rounded-full border-2 border-amber-400 object-cover object-top" />
+          <div>
+            <p className="text-[11px] font-bold tracking-widest text-amber-300">{BOSS.title}　{BOSS.name}　が率いる 天下開拓陣</p>
+            <h2 className="font-serif text-base font-bold text-amber-100">AI社員の稼働状況</h2>
+            <p className="text-[11px] text-amber-100/60">{BOSS.tagline}</p>
+          </div>
+        </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {STAFF.map((s) => (
             <StaffCard key={s.id} s={s} runs={runs} />
