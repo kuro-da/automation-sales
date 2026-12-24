@@ -1,3 +1,4 @@
+import { AgriSales } from "@/components/AgriSales";
 import { partyBackdrop } from "@/lib/partyArt";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -54,6 +55,7 @@ export default async function WorldOfficePage({ params, searchParams }: { params
       <WorldParty t={t} members={team} label={t.title} artUrl={partyBackdrop(id, art[id])} />
       </details>
 
+      {id === "agri" && <AgriSales />}
       {id === "agri" && (
         <details className="rounded-2xl bg-gradient-to-r from-blue-950 to-sky-800 text-white">
           <summary className="cursor-pointer px-5 py-4 font-bold">

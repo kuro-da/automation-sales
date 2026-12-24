@@ -1,3 +1,4 @@
+import { agriOffer } from "./agri";
 import { installGear } from "./gearSchema";
 import { bonusXp } from "./rewardStore";
 import { directOffer } from "./directSales";
@@ -608,7 +609,7 @@ export function runTick(asOf: Date = new Date(), scope?: { importJob?: string; f
       const links = next.stage !== "C" ? goalLinks(lead.id, biz.id, asOf, settings) : undefined;
       const invite = biz.primaryChannel === "line" && (channel === "email" || channel === "form") && next.stage !== "C" ? lineInviteText(lead.id) : "";
       const draft = buildDraft({
-        business: directOffer(biz, lead.meta.product),
+        business: agriOffer(directOffer(biz, lead.meta.product), lead.meta.type, lead.company),
         offer,
         company: lead.company,
         contactName: lead.contactName,
