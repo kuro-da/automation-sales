@@ -1,3 +1,4 @@
+import { medicosPlayer } from "./medicosPlayer";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -557,7 +558,14 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
     [-1.42, -2.3, 0],
     [2.06, -2.4, -0.32],
   ];
+  const jersey = new T.MeshStandardMaterial({ vertexColors:true, roughness:.74 });
   const crew = jobs.map(([x, z, yaw], i) => {
+    if (arena) {
+      const player = medicosPlayer(i, jersey);
+      scene.add(player.root);
+      player.root.position.set(x,0,z);
+      return { ...player, x,z,yaw };
+    }
     const root = group(scene, x, 0, z),
       body = group(root),
       head = group(body, 0, 1.62, 0);
@@ -570,11 +578,7 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
           ? 0xaf4117
           : 0x291927;
     const coat = !pirate
-      ? arena
-        ? i === 5
-          ? gold
-          : accent
-        : [trim, accent, cream, accent, trim, inn ? red : accent][i]
+      ? [trim, accent, cream, accent, trim, inn ? red : accent][i]
       : [cream, 0x087883, 0xfffafa, 0x238353, blue, red][i];
     ball(root, pirate ? 0x95451f : trim, 0, 0.016, 0, 0.69, 0.015, 0.41);
     ball(body, coat, 0, 0.81, 0, 0.43, 0.52, 0.34);
@@ -624,7 +628,7 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
       mouth.scale.y = 0.49;
       ball(head, skin, 0, -0.145, 0.531, 0.1, 0.046, 0.025);
       ball(head, hair, 0, 0.166, -0.12, 0.655, 0.589, 0.56);
-      if (i !== 0 && !arena && (pirate || i % 2 === 1))
+      if (i !== 0 && (pirate || i % 2 === 1))
         ball(head, hair, 0, -0.28, -0.35, 0.664, 0.73, 0.34);
       for (let j = -3; j <= 3; j++)
         ball(
@@ -653,10 +657,6 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
         ball(head, trim, 0, 0.52, 0, 0.69, 0.29, 0.66).rotation.z = 0.15;
         ball(head, gold, 0.27, 0.49, 0.62, 0.091);
         box(body, accent, 0, 0.93, -0.32, 1, 0.95, 0.15);
-      } else if (arena) {
-        cyl(head, i === 4 ? gold : cream, 0, 0.37, 0, 0.65, 0.085);
-        for (const s of [-1, 1])
-          box(body, cream, s * 0.26, 0.95, 0.23, 0.075, 0.46, 0.071);
       } else if ((inn || grove) && i !== 2) {
         ball(head, hair, 0, 0.68, -0.18, 0.283);
         ball(head, i % 2 ? red : accent, 0.43, 0.49, 0.38, 0.147);
@@ -698,12 +698,7 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
       return arm;
     });
     const tool = group(arms[1], 0, -0.54, 0);
-    if (arena) {
-      if (i === 1 || i === 4 || i === 5) {
-        box(tool, ink, 0, -0.13, 0, 0.46, 0.09, 0.61);
-        box(tool, 0x53c9ff, 0, -0.19, 0, 0.4, 0.04, 0.51);
-      }
-    } else if (farm && i !== 3) {
+    if (farm && i !== 3) {
       ball(
         tool,
         i === 0 ? 0x99601c : i === 2 ? red : 0xa6c825,
@@ -769,7 +764,7 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
       box(tool, wood, 0, -0.16, 0, 0.55, 0.08, 0.71);
       box(tool, cream, 0, -0.21, 0, 0.47, 0.02, 0.63);
     }
-    return { root, body, head, eyes, arms, tool, x, z, yaw };
+    return { root, body, head, eyes, arms, tool, legs: null, x, z, yaw };
   });
 
   // Batch static scenery by material to keep draw calls down on mobile.
@@ -900,7 +895,7 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
       );
       m.scale.setScalar(0.09 * Math.sin(a * Math.PI));
     });
-    crew.forEach(({ root, body, head, eyes, arms, tool, x, z, yaw }, i) => {
+    crew.forEach(({ root, body, head, eyes, arms, tool, legs, x, z, yaw }, i) => {
       const phase = t * 2.4 + i,
         swing = Math.sin(phase),
         a = [-1, -1.68, 0, 1.68, 0, 1][i];
@@ -916,7 +911,7 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
         : yaw + (i === 0 ? 0.19 * swing : 0);
       body.position.y =
         arena && !meeting
-          ? 0.14 * Math.abs(Math.sin(phase * 2))
+          ? 0.022 * Math.abs(swing)
           : 0.035 * swing;
       head.rotation.x = (meeting ? 0.16 : i === 0 ? 0 : 0.18) + 0.085 * swing;
       head.rotation.y = 0.16 * Math.cos(phase * 0.6);
@@ -934,11 +929,20 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
         : [-2.53, -1.3, -1.62, -1.6, -1.5, -1.35][i] +
           (i === 0 ? 0 : 0.2 * swing);
       arms[1].rotation.z = i === 0 ? -0.3 : 0;
+      if (legs) {
+        const stride = meeting ? 0 : [.53,.04,.15,.42,.09,.18][i] * swing;
+        legs[0].rotation.x = stride;
+        legs[1].rotation.x = -stride;
+        legs[0].rotation.z = meeting ? 0 : i===5 ? -.39 : -.09;
+        legs[1].rotation.z = -legs[0].rotation.z;
+        arms[0].rotation.z = meeting ? 0 : i===5 ? -1.15 : -.24;
+        arms[1].rotation.z = meeting ? 0 : [1.22,.2,1.03,.65,1.44,1.15][i];
+      }
       if (!meeting) {
         if (arena) {
-          arms[1].rotation.x = -0.87 + 0.51 * swing;
+          arms[1].rotation.x = i===1 ? -1.14 : -.39 + .21*swing;
           arms[0].rotation.x = -0.7 - 0.51 * swing;
-          body.rotation.z = 0.12 * swing;
+          body.rotation.z = .044 * swing;
         }
         if (farm && i !== 3) arms[1].rotation.x = -1.44 + 0.42 * swing;
         if (magic && i !== 3) arms[1].rotation.x = -1.48 + 0.38 * swing;
@@ -992,6 +996,7 @@ export function mount(canvas: HTMLCanvasElement, read: () => DeckState) {
       if (m instanceof T.Mesh) m.geometry.dispose();
     });
     materials.forEach((m) => m.dispose());
+    jersey.dispose();
     renderer.dispose();
   };
 }
