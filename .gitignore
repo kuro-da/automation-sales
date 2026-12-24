@@ -24,3 +24,6 @@ logs/
 assets/import/
 tsconfig.tsbuildinfo
 next-env.d.ts
+
+# local backups of env files (contain secrets)
+.env*.bak*
